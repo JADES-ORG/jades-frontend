@@ -184,3 +184,43 @@ button:disabled { cursor: not-allowed; }
   .jades-pagination { justify-content: center; }
   .jades-dialog { margin-block: 8px; }
 }
+
+.jades-help-trigger {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border-radius: 6px;
+  color: var(--color-jades-primary);
+  background: transparent;
+}
+.jades-help-trigger:hover, .jades-help-trigger[aria-expanded="true"] {
+  background: var(--color-jades-soft);
+}
+.jades-help-trigger:disabled {
+  opacity: .5;
+}
+.jades-help-tooltip {
+  position: fixed;
+  z-index: 100;
+  visibility: hidden;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--color-jades-line);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 5px 18px #102f2a24;
+  color: var(--color-jades-ink);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
