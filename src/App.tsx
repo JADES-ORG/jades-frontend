@@ -440,6 +440,7 @@ export function App() {
                 setStoreSubView('lista');
               }}
               onSelectTab={(tab) => {
+                if (tab === 'clientes' && storeTab !== 'clientes') setBusquedaClientes('');
                 setStoreTab(tab);
                 setStoreSubView('lista');
               }}
@@ -471,6 +472,7 @@ export function App() {
                           revision={revisionCobros}
                           onGoToPayments={() => setStoreTab('pagos')}
                           onGoToClients={() => {
+                            setBusquedaClientes('');
                             setStoreTab('clientes');
                             setStoreSubView('lista');
                           }}
@@ -530,7 +532,7 @@ export function App() {
                           key={idTiendaActiva}
                           idTienda={idTiendaActiva}
                           idClienteInicial={storeSubView === 'detalle_cliente' ? idClienteSeleccionado : null}
-                          onCancel={() => { setStoreTab('clientes'); setStoreSubView('lista'); }}
+                          onCancel={() => { setBusquedaClientes(''); setStoreTab('clientes'); setStoreSubView('lista'); }}
                       />
                   )}
 

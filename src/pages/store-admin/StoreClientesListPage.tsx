@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ChevronDown, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { Search, ChevronDown, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown, RefreshCw } from 'lucide-react';
 import { consultarCondicionCrediticia, consultarCuentaCorriente, listarClientes } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
@@ -13,6 +13,7 @@ const PETICIONES_SIMULTANEAS = 4;
 interface Finanzas {
     condicion: CondicionCrediticiaResponse | null;
     deuda: ResumenDeuda | null;
+    errorCuenta: string | null;
 }
 
 type Filtro = 'TODOS' | 'SIN_MORA' | 'EN_MORA' | 'INACTIVOS';
@@ -69,6 +70,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                         [cliente.id]: {
                             condicion: condicion.status === 'fulfilled' ? condicion.value : null,
                             deuda: cuenta.status === 'fulfilled' ? resumirDeuda(cuenta.value) : null,
+                            errorCuenta: cuenta.status === 'rejected' ? obtenerMensajeError(cuenta.reason) : null,
                         },
                     }));
                 });
@@ -82,9 +84,20 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
     }, [idTienda, recarga]);
 
     const activos = clientes.filter((c) => c.estadoCliente === 'ACTIVO');
-    const completos = clientes.every((c) => finanzas[c.id]);
+    const completos = clientes.every((c) => finanzas[c.id] !== undefined);
+    const activosCompletos = activos.every((c) => finanzas[c.id] !== undefined);
+    const cuentasFallidas = activos.filter(c => finanzas[c.id]?.errorCuenta);
     const deudas = activos.map((c) => finanzas[c.id]?.deuda).filter((d): d is ResumenDeuda => !!d);
-    const metrica = (valor: number) => (cargando || error ? '—' : completos ? String(valor) : '…');
+    const metrica = (valor: number) => cargando || error ? '—' : !activosCompletos ? '…' : cuentasFallidas.length ? '—' : String(valor);
+    const filtroFinanciero = filtro === 'SIN_MORA' || filtro === 'EN_MORA';
+    const esperandoFinanzas = (filtroFinanciero && !activosCompletos) || (ordenDeuda !== null && !completos);
+
+    const actualizarListado = () => {
+        setError(null);
+        setCargando(true);
+        setPagina(1);
+        setRecarga(n => n + 1);
+    };
 
     const termino = normalizar(busqueda.trim());
     const filtrados = clientes.filter((c) => {
@@ -93,9 +106,9 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
         if (filtro === 'TODOS') return true;
         if (filtro === 'INACTIVOS') return c.estadoCliente !== 'ACTIVO';
         if (c.estadoCliente !== 'ACTIVO') return false;
-        const estado = finanzas[c.id]?.deuda?.estado;
-        if (filtro === 'EN_MORA') return estado === 'En mora';
-        return estado === 'Al día' || estado === 'Por vencer' || estado === 'Sin deuda';
+        const deuda = finanzas[c.id]?.deuda;
+        if (!deuda) return false;
+        return filtro === 'EN_MORA' ? deuda.cuotasVencidas > 0 : deuda.cuotasVencidas === 0;
     });
     const ordenados = ordenDeuda === null ? filtrados : [...filtrados].sort((a, b) => {
         const datosA = finanzas[a.id];
@@ -105,8 +118,8 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
         if (!deudaA || !deudaB) {
             return deudaA ? -1 : deudaB ? 1 : a.id - b.id;
         }
-        const monedaA = deudaA.moneda ?? datosA.condicion?.monedaCredito ?? 'PEN';
-        const monedaB = deudaB.moneda ?? datosB.condicion?.monedaCredito ?? 'PEN';
+        const monedaA = deudaA.moneda ?? datosA?.condicion?.monedaCredito ?? 'PEN';
+        const monedaB = deudaB.moneda ?? datosB?.condicion?.monedaCredito ?? 'PEN';
         if (monedaA !== monedaB) return monedaA.localeCompare(monedaB);
         const diferencia = ordenDeuda === 'desc'
             ? deudaB.deudaActual - deudaA.deudaActual
@@ -172,7 +185,8 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                             className="w-full pl-10 pr-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"
                         />
                     </div>
-                    <div className="relative sm:w-48">
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                      <div className="relative min-w-0 flex-1 sm:w-48">
                         <select
                             aria-label="Filtrar por estado"
                             value={filtro}
@@ -188,15 +202,25 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                             <option value="INACTIVOS">Inactivos</option>
                         </select>
                         <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                      <button type="button" onClick={actualizarListado} disabled={cargando || !completos} aria-label="Actualizar clientes" title="Actualizar clientes" className="grid size-11 shrink-0 place-items-center rounded-lg border border-jades-line text-jades-muted hover:bg-jades-soft hover:text-jades-primary disabled:opacity-50">
+                        <RefreshCw aria-hidden="true" className="size-4" />
+                      </button>
                     </div>
                 </div>
 
-                {ordenDeuda !== null && !cargando && !error && (
+                {ordenDeuda !== null && !cargando && !error && !esperandoFinanzas && (
                     <p role="status" className="px-4 pb-3 text-xs text-jades-muted">
                         Deuda {ordenDeuda === 'desc' ? 'de mayor a menor' : 'de menor a mayor'} por moneda (soles y dólares por separado).
                     </p>
                 )}
 
+                {!cargando && !error && cuentasFallidas.length > 0 && (
+                    <div role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        No se pudo consultar la deuda de {cuentasFallidas.length} cliente(s). Los filtros financieros solo incluyen cuentas verificadas.
+                        <button type="button" onClick={actualizarListado} className="ml-2 font-semibold underline">Reintentar</button>
+                    </div>
+                )}
                 {cargando ? (
                     <p role="status" className="px-6 py-10 text-center text-sm text-jades-muted border-t border-jades-line">
                         Cargando clientes...
@@ -207,15 +231,13 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                         <button
                             type="button"
                             className="font-semibold text-jades-primary cursor-pointer"
-                            onClick={() => {
-                                setError(null);
-                                setCargando(true);
-                                setRecarga((n) => n + 1);
-                            }}
+                            onClick={actualizarListado}
                         >
                             Reintentar
                         </button>
                     </div>
+                ) : esperandoFinanzas ? (
+                    <p role="status" className="border-t border-jades-line px-6 py-10 text-center text-sm text-jades-muted">Consultando las cuentas corrientes para aplicar el filtro y el ordenamiento…</p>
                 ) : (
                     <>
                         <div className="overflow-x-auto">
@@ -277,7 +299,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                             <td className="py-4 px-6 text-jades-muted">
                                                 {!datos ? '…' : condicion ? dinero(condicion.creditoDisponible, condicion.monedaCredito) : 'Sin condiciones'}
                                             </td>
-                                            <td className="py-4 px-6">{deuda ? <EstadoBadge estado={deuda.estado} /> : datos ? '—' : '…'}</td>
+                                            <td className="py-4 px-6">{c.estadoCliente !== 'ACTIVO' ? <EstadoBadge estado="Inactivo" /> : deuda ? <EstadoBadge estado={deuda.estado} /> : datos ? <span title={datos.errorCuenta ?? undefined} className="text-xs text-amber-800">Sin información</span> : 'Consultando…'}</td>
                                             <td className="py-4 px-6 text-right">
                                                 <button
                                                     type="button"
@@ -299,7 +321,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                         <td colSpan={6} className="py-10 text-center text-jades-muted">
                                             {clientes.length === 0
                                                 ? 'Aún no hay clientes registrados en esta tienda.'
-                                                : 'No se encontraron clientes con esos filtros.'}
+                                                : filtroFinanciero && cuentasFallidas.length > 0 ? 'No hay coincidencias entre las cuentas verificadas.' : 'No se encontraron clientes con esos filtros.'}
                                         </td>
                                     </tr>
                                 )}
