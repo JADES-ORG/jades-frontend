@@ -81,9 +81,9 @@ export const DashboardOverviewPage: React.FC<DashboardOverviewPageProps> = ({
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[13px] text-jades-muted font-medium">Administradores asignados</p>
+            <p className="text-[13px] text-jades-muted font-medium">Administradores de negocio</p>
             <h3 className="text-2xl font-bold text-jades-ink mt-1">{new Set(tiendas.flatMap(t => t.administradores.map(a => a.idUsuario))).size}</h3>
-            <p className="text-[11px] text-jades-muted mt-0.5">Usuarios vinculados a tiendas</p>
+            <p className="text-[11px] text-jades-muted mt-0.5">Cuentas únicas vinculadas a tiendas</p>
           </div>
         </div>
 
