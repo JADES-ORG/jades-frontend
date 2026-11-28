@@ -7,11 +7,13 @@ import type { LoginResponse } from '../../types/finanzas';
 interface LoginPageProps {
   onLoginSuccess?: (data: LoginResponse) => void;
   onForgotPassword?: () => void;
+  onRegister?: () => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   onForgotPassword,
+  onRegister,
 }) => {
   const [usuarioOCorreo, setUsuarioOCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -73,7 +75,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               className="w-full px-4 py-3 text-sm text-jades-ink bg-white border border-jades-line rounded-[10px] focus:border-jades-primary focus:ring-2 focus:ring-jades-primary/20 outline-none transition"
             />
             <p className="text-xs text-jades-muted mt-1.5 font-normal">
-              Ingresa el correo registrado por el administrador.
+              Ingresa el correo de tu cuenta de JADES.
             </p>
           </div>
 
@@ -117,7 +119,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
         </div>
 
-        <p className="mt-8 pt-4 border-t border-jades-line text-xs text-jades-muted text-center leading-relaxed font-normal">
+        <div className="mt-6 border-t border-jades-line pt-4 text-center text-sm text-jades-muted">
+          ¿Eres cliente y aún no tienes cuenta?{' '}
+          <button type="button" onClick={onRegister} disabled={isLoading} className="font-semibold text-jades-primary hover:underline">Crear cuenta</button>
+        </div>
+        <p className="mt-4 text-xs text-jades-muted text-center leading-relaxed font-normal">
           Acceso seguro. Tu rol y permisos se cargan automáticamente al ingresar.
         </p>
       </div>

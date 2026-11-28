@@ -84,3 +84,15 @@ export async function verificarCodigoRecuperacion(correo: string, codigo: string
 export async function restablecerContrasena(correo: string, tokenRecuperacion: string, nuevaContrasena: string): Promise<void> {
   await api.post('/autenticacion/restablecer-contrasena', { correo, tokenRecuperacion, nuevaContrasena });
 }
+
+export interface RegistroClienteRequest {
+  nombre: string;
+  dni: string;
+  telefono: string | null;
+  correo: string;
+  contrasena: string;
+}
+
+export async function registrarCuentaCliente(solicitud: RegistroClienteRequest): Promise<void> {
+  await api.post('/autenticacion/registrar-cliente', solicitud);
+}

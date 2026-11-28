@@ -12,12 +12,9 @@ export interface DatosClienteForm {
 interface DatosClienteFieldsProps {
     valores: DatosClienteForm;
     onChange: (valores: DatosClienteForm) => void;
-    /** Datos de acceso al portal (correo y contraseña): solo se piden al registrar. */
-    vinculacion?: boolean;
-    contrasena?: { valor: string; onChange: (valor: string) => void };
 }
 
-export const DatosClienteFields: React.FC<DatosClienteFieldsProps> = ({ valores, onChange, contrasena, vinculacion = false }) => {
+export const DatosClienteFields: React.FC<DatosClienteFieldsProps> = ({ valores, onChange }) => {
     const set = <K extends keyof DatosClienteForm>(campo: K, valor: DatosClienteForm[K]) =>
         onChange({ ...valores, [campo]: valor });
 
@@ -40,7 +37,7 @@ export const DatosClienteFields: React.FC<DatosClienteFieldsProps> = ({ valores,
                 <Campo id="dc-dni" label="DNI" ayuda="Documento de 8 dígitos; no puede repetirse.">
                     <input
                         id="dc-dni"
-                        readOnly={!contrasena && !vinculacion}
+                        readOnly
                         type="text"
                         inputMode="numeric"
                         required
@@ -72,36 +69,6 @@ export const DatosClienteFields: React.FC<DatosClienteFieldsProps> = ({ valores,
                         <option value="INACTIVO">Inactivo</option>
                     </Selector>
                 </Campo>
-                {(contrasena || vinculacion) && (
-                    <>
-                        <Campo id="dc-correo" label="Correo de acceso" ayuda="Usuario del portal de consulta del cliente.">
-                            <input
-                                id="dc-correo"
-                                type="email"
-                                required
-                                maxLength={150}
-                                value={valores.correo}
-                                onChange={(e) => set('correo', e.target.value)}
-                                placeholder="maria@ejemplo.com"
-                                className={inputClase}
-                            />
-                        </Campo>
-                        {contrasena && <Campo id="dc-contrasena" label="Contraseña inicial" ayuda="La titular usará esta contraseña para ingresar al portal.">
-                            <input
-                                id="dc-contrasena"
-                                type="password"
-                                required
-                                minLength={8}
-                                maxLength={72}
-                                autoComplete="new-password"
-                                value={contrasena.valor}
-                                onChange={(e) => contrasena.onChange(e.target.value)}
-                                placeholder="••••••••"
-                                className={inputClase}
-                            />
-                        </Campo>}
-                    </>
-                )}
             </div>
         </div>
     );

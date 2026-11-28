@@ -5,6 +5,7 @@ import { listarMisTiendas, listarTiendas } from './api/tiendas';
 import { obtenerMensajeError } from './api/errores';
 import type { TiendaDetalleResponse, TiendaRegistradaResponse, TiendaResumenResponse } from './types/tiendas';
 import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterClientPage } from './pages/auth/RegisterClientPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { VerifyCodePage } from './pages/auth/VerifyCodePage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
@@ -40,6 +41,7 @@ import type { ClienteResponse, CondicionCrediticiaResponse } from './types/clien
 
 export type MainView =
     | 'login'             // 1. Inicia sesión
+    | 'register_client'
     | 'forgot_password'   // 2. Recuperar contraseña
     | 'verify_code'       // 3. Verifica tu correo
     | 'reset_password'    // 4. Crea una nueva contraseña
@@ -306,8 +308,13 @@ export function App() {
         <LoginPage
             onLoginSuccess={handleLoginSuccess}
             onForgotPassword={handleGoToForgotPassword}
+            onRegister={() => setCurrentView('register_client')}
         />
     );
+  }
+
+  if (currentView === 'register_client') {
+    return <RegisterClientPage onBackToLogin={() => setCurrentView('login')} />;
   }
 
   if (currentView === 'forgot_password') {

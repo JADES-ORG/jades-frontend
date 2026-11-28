@@ -44,13 +44,9 @@ export type PeriodoTasa =
     | 'SEMESTRAL'
     | 'ANUAL';
 
-/** POST /tiendas/{tienda}/clientes: crea el cliente y su cuenta de acceso al portal. */
+/** POST /tiendas/{tienda}/clientes: vincula una cuenta personal existente a la tienda. */
 export interface RegistrarClienteRequest {
-  nombreCliente: string;
-  dniCliente: string;
-  telefonoCliente: string | null;
   correoCliente: string;
-  contrasenaTemporal: string | null;
 }
 
 /** PUT /tiendas/{tienda}/clientes/{id}: datos generales del cliente. */

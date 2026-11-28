@@ -36,7 +36,10 @@ export function ClientPortal({ onLogout }: { onLogout: () => void }) {
           setResultado(null);
           setIntento(n => n + 1);
         }}>Reintentar</button></p>
-        : <p>Todavía no tienes establecimientos vinculados.</p>}
+        : <div className="space-y-3">
+          <p className="text-sm text-jades-muted">Tu cuenta está lista. Comparte tu correo registrado con el administrador del negocio para que pueda vincularte y configurar tus condiciones de crédito.</p>
+          <button type="button" className="rounded-lg border border-jades-line px-4 py-2 text-sm font-semibold text-jades-primary hover:bg-jades-soft" onClick={() => { setResultado(null); setIntento(n => n + 1); }}>Actualizar establecimientos</button>
+        </div>}
       <button className="text-sm font-semibold text-[#137b57]" onClick={onLogout}>Cerrar sesión</button>
     </div>
   </div>;

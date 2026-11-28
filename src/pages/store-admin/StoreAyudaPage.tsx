@@ -12,7 +12,7 @@ export const StoreAyudaPage: React.FC<StoreAyudaPageProps> = ({ onNavigateTab })
       titulo: 'Clientes',
       tab: 'clientes' as StoreTab,
       descripcion:
-        'Registra o edita al cliente y define tasa, moneda, límite, plazo máximo, corte, día de pago y tasa moratoria.',
+        'Vincula al cliente con el correo de su cuenta personal de JADES. Define tasa, moneda, límite, plazo máximo, corte, día de pago y tasa moratoria.',
     },
     {
       paso: 'PASO 2',
