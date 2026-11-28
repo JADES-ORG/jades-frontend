@@ -5,6 +5,7 @@ import { obtenerMensajeError } from '../../api/errores';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
 import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
 import { dinero, enLotes, iniciales, resumirDeuda, type ResumenDeuda } from '../../features/clientes/model';
+import { pendientes } from '../../features/client-portal/model';
 
 const POR_PAGINA = 10;
 const PETICIONES_SIMULTANEAS = 4;
@@ -13,10 +14,11 @@ const PETICIONES_SIMULTANEAS = 4;
 interface Finanzas {
     condicion: CondicionCrediticiaResponse | null;
     deuda: ResumenDeuda | null;
+    cuotasPendientes: number | null;
     errorCuenta: string | null;
 }
 
-type Filtro = 'TODOS' | 'SIN_MORA' | 'EN_MORA' | 'INACTIVOS';
+type Filtro = 'TODOS' | 'ACTIVOS' | 'INACTIVOS';
 type OrdenDeuda = 'desc' | 'asc' | null;
 
 interface StoreClientesListPageProps {
@@ -70,6 +72,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                         [cliente.id]: {
                             condicion: condicion.status === 'fulfilled' ? condicion.value : null,
                             deuda: cuenta.status === 'fulfilled' ? resumirDeuda(cuenta.value) : null,
+                            cuotasPendientes: cuenta.status === 'fulfilled' ? pendientes(cuenta.value).length : null,
                             errorCuenta: cuenta.status === 'rejected' ? obtenerMensajeError(cuenta.reason) : null,
                         },
                     }));
@@ -83,14 +86,13 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
         return () => controller.abort();
     }, [idTienda, recarga]);
 
-    const activos = clientes.filter((c) => c.estadoCliente === 'ACTIVO');
-    const completos = clientes.every((c) => finanzas[c.id] !== undefined);
-    const activosCompletos = activos.every((c) => finanzas[c.id] !== undefined);
-    const cuentasFallidas = activos.filter(c => finanzas[c.id]?.errorCuenta);
-    const deudas = activos.map((c) => finanzas[c.id]?.deuda).filter((d): d is ResumenDeuda => !!d);
-    const metrica = (valor: number) => cargando || error ? '—' : !activosCompletos ? '…' : cuentasFallidas.length ? '—' : String(valor);
-    const filtroFinanciero = filtro === 'SIN_MORA' || filtro === 'EN_MORA';
-    const esperandoFinanzas = (filtroFinanciero && !activosCompletos) || (ordenDeuda !== null && !completos);
+    const activos = clientes.filter(c => c.estadoCliente === 'ACTIVO');
+    const inactivos = clientes.filter(c => c.estadoCliente === 'INACTIVO');
+    const completos = clientes.every(c => finanzas[c.id] !== undefined);
+    const cuentasFallidas = clientes.filter(c => finanzas[c.id]?.errorCuenta);
+    const clientesConDeuda = clientes.filter(c => (finanzas[c.id]?.deuda?.deudaActual ?? 0) > 0).length;
+    const metrica = (valor: number) => cargando || error ? '—' : String(valor);
+    const metricaDeuda = cargando || error ? '—' : !completos ? '…' : cuentasFallidas.length ? '—' : String(clientesConDeuda);
 
     const actualizarListado = () => {
         setError(null);
@@ -103,13 +105,11 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
     const filtrados = clientes.filter((c) => {
         const coincide = !termino || normalizar(c.nombreCliente).includes(termino) || c.dniCliente.includes(termino);
         if (!coincide) return false;
-        if (filtro === 'TODOS') return true;
-        if (filtro === 'INACTIVOS') return c.estadoCliente !== 'ACTIVO';
-        if (c.estadoCliente !== 'ACTIVO') return false;
-        const deuda = finanzas[c.id]?.deuda;
-        if (!deuda) return false;
-        return filtro === 'EN_MORA' ? deuda.cuotasVencidas > 0 : deuda.cuotasVencidas === 0;
+        if (filtro === 'ACTIVOS') return c.estadoCliente === 'ACTIVO';
+        if (filtro === 'INACTIVOS') return c.estadoCliente === 'INACTIVO';
+        return true;
     });
+    const esperandoFinanzas = ordenDeuda !== null && filtrados.some(c => finanzas[c.id] === undefined);
     const ordenados = ordenDeuda === null ? filtrados : [...filtrados].sort((a, b) => {
         const datosA = finanzas[a.id];
         const datosB = finanzas[b.id];
@@ -154,14 +154,14 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
             {/* Resumen */}
             <div className="jades-compact-metrics grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {[
-                    { etiqueta: 'Clientes activos', valor: cargando || error ? '—' : String(activos.length), alerta: false },
-                    { etiqueta: 'Con crédito activo', valor: metrica(deudas.filter((d) => d.deudaActual > 0).length), alerta: false },
-                    { etiqueta: 'Sin deuda', valor: metrica(deudas.filter((d) => d.estado === 'Sin deuda').length), alerta: false },
-                    { etiqueta: 'En mora', valor: metrica(deudas.filter((d) => d.estado === 'En mora').length), alerta: true },
+                    { etiqueta: 'Total de clientes', valor: metrica(clientes.length) },
+                    { etiqueta: 'Clientes activos', valor: metrica(activos.length) },
+                    { etiqueta: 'Clientes inactivos', valor: metrica(inactivos.length) },
+                    { etiqueta: 'Clientes con deuda', valor: metricaDeuda },
                 ].map((m) => (
                     <div key={m.etiqueta} className="px-2 sm:px-4">
                         <p className="text-[11px] text-jades-muted font-medium">{m.etiqueta}</p>
-                        <p className={`text-2xl font-bold mt-1 ${m.alerta && m.valor !== '0' && /^\d+$/.test(m.valor) ? 'text-rose-600' : 'text-jades-ink'}`}>
+                        <p className="text-2xl font-bold mt-1 text-jades-ink">
                             {m.valor}
                         </p>
                     </div>
@@ -188,7 +188,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                     <div className="flex w-full items-center gap-2 sm:w-auto">
                       <div className="relative min-w-0 flex-1 sm:w-48">
                         <select
-                            aria-label="Filtrar por estado"
+                            aria-label="Filtrar por estado del cliente"
                             value={filtro}
                             onChange={(e) => {
                                 setFiltro(e.target.value as Filtro);
@@ -197,8 +197,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                             className="w-full appearance-none px-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-slate-700 font-medium focus:outline-none focus:border-jades-primary pr-8 cursor-pointer"
                         >
                             <option value="TODOS">Todos los clientes</option>
-                            <option value="SIN_MORA">Sin mora</option>
-                            <option value="EN_MORA">En mora</option>
+                            <option value="ACTIVOS">Activos</option>
                             <option value="INACTIVOS">Inactivos</option>
                         </select>
                         <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -217,7 +216,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
 
                 {!cargando && !error && cuentasFallidas.length > 0 && (
                     <div role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                        No se pudo consultar la deuda de {cuentasFallidas.length} cliente(s). Los filtros financieros solo incluyen cuentas verificadas.
+                        No se pudo consultar la deuda de {cuentasFallidas.length} cliente(s). Los clientes siguen visibles, pero sus importes no están disponibles.
                         <button type="button" onClick={actualizarListado} className="ml-2 font-semibold underline">Reintentar</button>
                     </div>
                 )}
@@ -237,16 +236,17 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                         </button>
                     </div>
                 ) : esperandoFinanzas ? (
-                    <p role="status" className="border-t border-jades-line px-6 py-10 text-center text-sm text-jades-muted">Consultando las cuentas corrientes para aplicar el filtro y el ordenamiento…</p>
+                    <p role="status" className="border-t border-jades-line px-6 py-10 text-center text-sm text-jades-muted">Consultando las cuentas corrientes para ordenar la deuda…</p>
                 ) : (
                     <>
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-[13px]">
+                            <table className="w-full min-w-[960px] text-left text-[13px]">
                                 <thead className="bg-jades-subtle border-y border-jades-line text-[10px] font-bold text-jades-muted uppercase tracking-wider">
                                 <tr>
                                     <th className="py-3 px-6">Cliente</th>
-                                    <th className="py-3 px-6">DNI</th>
-                                    <th className="py-3 px-6" aria-sort={ordenDeuda === 'desc' ? 'descending' : ordenDeuda === 'asc' ? 'ascending' : 'none'}>
+                                    <th className="py-3 px-4">DNI</th>
+                                    <th className="py-3 px-4">Límite de crédito</th>
+                                    <th className="py-3 px-4" aria-sort={ordenDeuda === 'desc' ? 'descending' : ordenDeuda === 'asc' ? 'ascending' : 'none'}>
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -261,9 +261,9 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                             {ordenDeuda === 'desc' ? <ArrowDown aria-hidden="true" className="size-3.5 text-jades-primary" /> : ordenDeuda === 'asc' ? <ArrowUp aria-hidden="true" className="size-3.5 text-jades-primary" /> : <ChevronsUpDown aria-hidden="true" className="size-3.5 text-jades-muted" />}
                                         </button>
                                     </th>
-                                    <th className="py-3 px-6">Crédito disponible</th>
-                                    <th className="py-3 px-6">Estado</th>
-                                    <th className="py-3 px-6">
+                                    <th className="py-3 px-4">Crédito disponible</th>
+                                    <th className="py-3 px-4">Cuotas pendientes</th>
+                                    <th className="py-3 px-3">
                                         <span className="sr-only">Ver detalle</span>
                                     </th>
                                 </tr>
@@ -284,23 +284,29 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                                     <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-[10px] text-slate-700 shrink-0">
                                                         {iniciales(c.nombreCliente)}
                                                     </div>
-                                                    <span className="font-semibold text-jades-ink">{c.nombreCliente}</span>
-                                                    {c.estadoCliente !== 'ACTIVO' && (
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-jades-muted">
-                                Inactivo
-                              </span>
-                                                    )}
+                                                    <div className="min-w-0">
+                                                        <span className="block font-semibold text-jades-ink">{c.nombreCliente}</span>
+                                                        <span className="mt-1 inline-block"><EstadoBadge estado={c.estadoCliente === 'ACTIVO' ? 'Activo' : c.estadoCliente === 'INACTIVO' ? 'Inactivo' : c.estadoCliente} /></span>
+                                                    </div>
                                                 </div>
                                             </td>
-                                            <td className="py-4 px-6 text-jades-muted">{c.dniCliente}</td>
-                                            <td className="py-4 px-6 font-bold text-jades-ink">
+                                            <td className="py-4 px-4 text-jades-muted">{c.dniCliente}</td>
+                                            <td className="py-4 px-4 text-jades-muted whitespace-nowrap">{!datos ? '…' : condicion ? dinero(condicion.limiteCredito, condicion.monedaCredito) : '—'}</td>
+                                            <td className="py-4 px-4 font-bold text-jades-ink whitespace-nowrap">
                                                 {!datos ? '…' : deuda ? dinero(deuda.deudaActual, deuda.moneda ?? condicion?.monedaCredito ?? 'PEN') : '—'}
                                             </td>
-                                            <td className="py-4 px-6 text-jades-muted">
+                                            <td className="py-4 px-4 text-jades-muted whitespace-nowrap">
                                                 {!datos ? '…' : condicion ? dinero(condicion.creditoDisponible, condicion.monedaCredito) : 'Sin condiciones'}
                                             </td>
-                                            <td className="py-4 px-6">{c.estadoCliente !== 'ACTIVO' ? <EstadoBadge estado="Inactivo" /> : deuda ? <EstadoBadge estado={deuda.estado} /> : datos ? <span title={datos.errorCuenta ?? undefined} className="text-xs text-amber-800">Sin información</span> : 'Consultando…'}</td>
-                                            <td className="py-4 px-6 text-right">
+                                            <td className="py-4 px-4">
+                                                {!datos ? '…' : deuda && datos.cuotasPendientes !== null ? (
+                                                    <div className="flex flex-col gap-0.5 tabular-nums">
+                                                        <span className="font-semibold text-jades-ink">{datos.cuotasPendientes}</span>
+                                                        <span className={deuda.cuotasVencidas > 0 ? 'text-xs text-jades-danger' : 'text-xs text-jades-muted'}>{deuda.cuotasVencidas} vencidas</span>
+                                                    </div>
+                                                ) : <span title={datos.errorCuenta ?? undefined} className="text-xs text-jades-muted">—</span>}
+                                            </td>
+                                            <td className="py-4 px-3 text-right">
                                                 <button
                                                     type="button"
                                                     aria-label={`Ver detalle de ${c.nombreCliente}`}
@@ -318,10 +324,10 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                 })}
                                 {visibles.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="py-10 text-center text-jades-muted">
+                                        <td colSpan={7} className="py-10 text-center text-jades-muted">
                                             {clientes.length === 0
                                                 ? 'Aún no hay clientes registrados en esta tienda.'
-                                                : filtroFinanciero && cuentasFallidas.length > 0 ? 'No hay coincidencias entre las cuentas verificadas.' : 'No se encontraron clientes con esos filtros.'}
+                                                : 'No se encontraron clientes con esos filtros.'}
                                         </td>
                                     </tr>
                                 )}
