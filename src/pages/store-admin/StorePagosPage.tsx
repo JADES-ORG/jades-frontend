@@ -227,7 +227,8 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
     }
   }
   const [pagina, setPagina] = useState(1);
-  const pagos = cargando || error ? [] : obligacionesPendientes(cuentas).filter(pago => pago.moneda === moneda);
+  const todasObligaciones = cargando || error ? [] : obligacionesPendientes(cuentas);
+  const pagos = todasObligaciones.filter(pago => pago.moneda === moneda);
   const hoy = hoyLima();
   const indicadores = [
     { titulo: 'Vence hoy', icono: Clock, tono: 'bg-jades-warning-bg text-jades-warning', filas: pagos.filter(p => p.estado === 'Pendiente' && p.fechaVencimiento === hoy), estado: 'PENDIENTES', periodo: 'HOY' },
@@ -238,20 +239,23 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const historial = cargando || error ? [] : cuentas.flatMap(historialDeCuenta);
   const rangoInvalido = periodo === 'RANGO' && !!desde && !!hasta && desde > hasta;
   const termino = searchTerm.trim().toLocaleLowerCase('es-PE');
-  const filasPendientes: FilaPago[] = pagos.map(dato => ({
+  const filasPendientes: FilaPago[] = todasObligaciones.map(dato => ({
     tipo: 'pendiente', dato, fechaReferencia: dato.fechaVencimiento, total: dato.importePendiente, clave: 'cuota-' + dato.idCuota,
   }));
-  const filasPagadas: FilaPago[] = historial.filter(p => p.moneda === moneda).map(dato => ({
+  const filasPagadas: FilaPago[] = historial.map(dato => ({
     tipo: 'pagado', dato, fechaReferencia: dato.fechaPagoEfectivo.slice(0, 10), total: dato.totalPagar, clave: 'pago-' + dato.id,
   }));
-  const filas = [...filasPendientes, ...filasPagadas].filter(fila => {
+  const coincidencias = [...filasPendientes, ...filasPagadas].filter(fila => {
     const coincideEstado = estadoFilter === 'TODOS' || (fila.tipo === 'pagado'
       ? estadoFilter === 'PAGADOS'
       : estadoFilter === (fila.dato.estado === 'En mora' ? 'MORA' : 'PENDIENTES'));
     return coincideEstado && !rangoInvalido
       && (fila.dato.cliente + ' ' + fila.dato.obligacion).toLocaleLowerCase('es-PE').includes(termino)
       && coincidePeriodo(fila.fechaReferencia, periodo, hoy, mes, anio, desde, hasta);
-  }).sort((a, b) => {
+  });
+  const otraMoneda: Moneda = moneda === 'PEN' ? 'USD' : 'PEN';
+  const coincidenciasOtraMoneda = termino ? coincidencias.filter(fila => fila.dato.moneda === otraMoneda).length : 0;
+  const filas = coincidencias.filter(fila => fila.dato.moneda === moneda).sort((a, b) => {
     const comparacion = orden.campo === 'fecha' ? a.fechaReferencia.localeCompare(b.fechaReferencia) : a.total - b.total;
     return comparacion * (orden.direccion === 'asc' ? 1 : -1) || a.clave.localeCompare(b.clave, 'es', { numeric: true });
   });
@@ -333,6 +337,10 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
           }}/>
           <button type="button" aria-label="Limpiar filtros" title="Limpiar filtros" disabled={!filtrosActivos} onClick={limpiarFiltros} className={'flex h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-jades-primary hover:bg-jades-subtle sm:col-span-2 xl:col-span-1 ' + (filtrosActivos ? '' : 'hidden xl:invisible xl:flex')}><X aria-hidden="true" className="size-4 shrink-0"/> Limpiar</button>
         </div>
+        {coincidenciasOtraMoneda > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-jades-line bg-jades-soft px-5 py-3 text-xs text-jades-navy" role="status">
+          <span>{coincidenciasOtraMoneda} {coincidenciasOtraMoneda === 1 ? 'resultado encontrado' : 'resultados encontrados'} en {otraMoneda === 'USD' ? 'dólares' : 'soles'}.</span>
+          <button type="button" className="font-semibold text-jades-primary hover:underline" onClick={() => { setMoneda(otraMoneda); setPagina(1); }}>Ver {otraMoneda === 'USD' ? 'dólares (USD)' : 'soles (PEN)'}</button>
+        </div>}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1120px] table-fixed text-left text-[13px]">
             <colgroup>

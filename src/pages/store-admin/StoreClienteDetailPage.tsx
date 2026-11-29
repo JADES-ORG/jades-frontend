@@ -14,7 +14,7 @@ import {
 import { listarVentas } from '../../api/ventas';
 import { obtenerMensajeError } from '../../api/errores';
 import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
-import { anulada, cuotasDe, estadoCompra, estadoObligacion } from '../../features/client-portal/model';
+import { anulada, cuotasDe, estadoCompra, estadoObligacion, hoyLima } from '../../features/client-portal/model';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
 import type { CompraCuentaCorriente, CuentaCorrienteResponse, CronogramaResponse, PagoUnicoResponse } from '../../types/finanzas';
 import type { VentaResponse } from '../../types/ventas';
@@ -87,10 +87,7 @@ const esNoEncontrado = (e: unknown) => axios.isAxiosError(e) && e.response?.stat
 
 /** "Pendiente", "En gracia" (aún sin cuotas pagadas), "En mora", "Pagado"... */
 function estadoCredito(cuenta: CuentaCorrienteResponse, compra: CompraCuentaCorriente): string {
-  const estado = estadoCompra(cuenta, compra);
-  if (estado !== 'Pendiente') return estado;
-  const pagadas = cuotasDe(cuenta, compra.idVenta).filter((o) => o.importePendiente <= 0).length;
-  return pagadas === 0 ? 'En gracia' : 'Pendiente';
+  return estadoCompra(cuenta, compra);
 }
 
 export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
@@ -282,53 +279,68 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
                     </td>
                   </tr>
                   {expandido && (
-                      <tr className="bg-jades-subtle/50">
-                        <td colSpan={7} className="px-5 py-3">
-                          <div className="mb-4">
-                            <p className="text-sm font-semibold">Productos y servicios · {dinero(compra.total, compra.moneda)}</p>
-                            <ul className="mt-2 text-sm">{ventas.find(venta => venta.id === compra.idVenta)?.detalles.map(d => <li key={d.idProducto}>
-                              {d.cantidad} × {d.nombreProducto} · {dinero(d.subtotal, compra.moneda)}
-                            </li>)}</ul>
+                    <tr className="bg-jades-subtle/50">
+                      <td colSpan={7} className="px-5 py-5">
+                        <div className="space-y-5">
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {[
+                              ['Monto de la compra', dinero(compra.total, compra.moneda)],
+                              ['Total pactado sin mora', dinero(cuotas.reduce((s, o) => s + o.importeCuota, 0), compra.moneda)],
+                              ['Total pagado', dinero(cuenta!.pagos.filter(p => p.idVenta === compra.idVenta && p.moneda === compra.moneda).reduce((s, p) => s + p.totalExigible, 0), compra.moneda)],
+                              ['Total pendiente actual', dinero(saldo, compra.moneda)],
+                            ].map(([titulo, importe], i) => <div key={titulo} className={'min-w-0 rounded-xl border p-4 ' + (i === 3 ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-white')}>
+                              <p className="text-xs text-jades-muted">{titulo}</p><p className={'mt-1.5 break-words text-lg font-bold tabular-nums ' + (i === 3 ? 'text-jades-primary' : 'text-jades-ink')}>{importe}</p>
+                            </div>)}
                           </div>
-                          <div className="mb-4 space-y-3">
-                            <p className="text-sm">Total pagado registrado <strong>{dinero(cuenta!.pagos.filter(pago => pago.idVenta === compra.idVenta && pago.moneda === compra.moneda).reduce((total, pago) => total + pago.totalExigible, 0), compra.moneda)}</strong></p>
-                            {plan?.idVenta === compra.idVenta ? <CronogramaCredito plan={plan} definitivo /> :
-                              pagoUnico?.idVenta === compra.idVenta ? <dl className="grid gap-3 rounded-xl border border-jades-line bg-white p-4 text-sm sm:grid-cols-3" aria-label="Condiciones históricas de pago único">
-                                <Dato etiqueta="Corte histórico">{fecha(pagoUnico.fechaCorteAsignada)} {horaCorta(pagoUnico.fechaCorteAsignada?.split('T')[1])}</Dato>
-                                <Dato etiqueta="Pago pactado">{fecha(pagoUnico.fechaPago)}</Dato>
-                                <Dato etiqueta="Tasa efectiva del período">{pagoUnico.tasaEfectivaPeriodo == null ? '—' : porcentajeTasa(pagoUnico.tasaEfectivaPeriodo)}</Dato>
-                              </dl> : errorPlan
-                              ? <p role="alert" className="text-sm text-red-700">{errorPlan} <button className="underline" onClick={() => { setErrorPlan(''); setIntentoPlan(n => n + 1); }}>Reintentar</button></p>
-                              : <p role="status" className="text-sm">Consultando condiciones históricas…</p>}
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-bold text-jades-ink">Productos y servicios</h4>
+                            <div className="rounded-xl border border-jades-line bg-white px-4">
+                              {ventas.find(v => v.id === compra.idVenta)?.detalles.length ? ventas.find(v => v.id === compra.idVenta)?.detalles.map(d => <div key={d.idProducto} className="flex flex-wrap justify-between gap-2 border-b border-jades-line py-3 text-sm last:border-0">
+                                <span>{d.cantidad} × {d.nombreProducto}</span><strong className="tabular-nums">{dinero(d.subtotal, compra.moneda)}</strong>
+                              </div>) : <p className="py-3 text-xs text-jades-muted">No se pudo consultar el detalle de los productos.</p>}
+                            </div>
                           </div>
-                          <table className="w-full text-[11px]">
-                            <thead className="text-jades-muted text-left">
-                            <tr>
-                              <th className="py-1.5 pr-4 font-semibold">Cuota</th>
-                              <th className="py-1.5 pr-4 font-semibold">Vencimiento</th>
-                              <th className="py-1.5 pr-4 font-semibold">Capital</th>
-                              <th className="py-1.5 pr-4 font-semibold">Interés</th>
-                              <th className="py-1.5 pr-4 font-semibold">Importe</th>
-                              <th className="py-1.5 pr-4 font-semibold">Pendiente</th>
-                              <th className="py-1.5 font-semibold">Estado</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            {cuotas.map((o) => (
-                                <tr key={o.idCuota} className="border-t border-jades-line">
-                                  <td className="py-1.5 pr-4">{compra.modalidadPago === 'UNICO' ? 'Pago único' : String(o.numeroCuota).padStart(2, '0')}</td>
-                                  <td className="py-1.5 pr-4">{fecha(o.fechaVencimiento)}</td>
-                                  <td className="py-1.5 pr-4">{dinero(o.capital, o.moneda)}</td>
-                                  <td className="py-1.5 pr-4">{dinero(o.interesCompensatorio, o.moneda)}</td>
-                                  <td className="py-1.5 pr-4">{dinero(o.importeCuota, o.moneda)}</td>
-                                  <td className="py-1.5 pr-4 font-semibold">{dinero(o.importePendiente, o.moneda)}</td>
-                                  <td className="py-1.5">{estadoObligacion(o)}</td>
-                                </tr>
-                            ))}
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-bold text-jades-ink">Estado actual de los pagos</h4>
+                            <div className="overflow-x-auto rounded-xl border border-jades-line bg-white">
+                              <table className="w-full min-w-[850px] table-fixed text-left text-[13px]">
+                                <colgroup>{[9, 15, 12, 11, 13, 10, 16, 14].map((w, i) => <col key={i} style={{ width: w + '%' }}/>)}</colgroup>
+                                <thead className="bg-jades-subtle text-jades-muted"><tr>
+                                  {['Cuota', 'Vencimiento', 'Capital', 'Interés', 'Cuota pactada', 'Mora pendiente', 'Total pendiente', 'Estado'].map(t => <th key={t} scope="col" className="px-3 py-3 text-[11px] font-semibold">{t}</th>)}
+                                </tr></thead>
+                                <tbody className="divide-y divide-jades-line">
+                                  {cuotas.map(o => {
+                                    const estado = estadoObligacion(o);
+                                    return <tr key={o.idCuota}>
+                                      <td className="px-3 py-3">{compra.modalidadPago === 'UNICO' ? 'Único' : String(o.numeroCuota).padStart(2, '0')}</td>
+                                      <td className="px-3 py-3">{fecha(o.fechaVencimiento)}</td>
+                                      {[o.capital, o.interesCompensatorio, o.importeCuota, o.moraPendiente].map((importe, i) => <td key={i} className="break-words px-3 py-3 tabular-nums">{dinero(importe, o.moneda)}</td>)}
+                                      <td className="break-words px-3 py-3 font-bold tabular-nums text-jades-ink">{dinero(o.importePendiente, o.moneda)}</td>
+                                      <td className="px-3 py-3"><EstadoBadge estado={estado === 'Programada' || estado === 'Próxima' || estado === 'Vence hoy' ? 'Pendiente' : estado}/></td>
+                                    </tr>;
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            <p className="text-xs text-jades-muted">La cuota pactada es el importe original. El total pendiente refleja lo que falta pagar, incluida la mora cuando corresponda.</p>
+                          </div>
+                          <details className="rounded-xl border border-jades-line bg-white">
+                            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-jades-primary">{compra.modalidadPago === 'MENSUAL' ? 'Ver cronograma original del financiamiento' : 'Ver condiciones originales del pago'}</summary>
+                            <div className="space-y-3 border-t border-jades-line p-4">
+                              <p className="text-xs text-jades-muted">Datos pactados al registrar la venta, sin considerar los pagos ni la mora posterior.</p>
+                              {plan?.idVenta === compra.idVenta ? <CronogramaCredito plan={plan} definitivo/> :
+                                pagoUnico?.idVenta === compra.idVenta ? <dl className="grid gap-3 rounded-xl border border-jades-line bg-white p-4 text-sm sm:grid-cols-3" aria-label="Condiciones históricas de pago único">
+                                  <Dato etiqueta="Fecha de corte">{fecha(pagoUnico.fechaCorteAsignada)} {horaCorta(pagoUnico.fechaCorteAsignada?.split('T')[1])}</Dato>
+                                  <Dato etiqueta="Fecha de pago pactada">{fecha(pagoUnico.fechaPago)}</Dato>
+                                  <Dato etiqueta="Tasa efectiva del periodo">{pagoUnico.tasaEfectivaPeriodo == null ? '—' : porcentajeTasa(pagoUnico.tasaEfectivaPeriodo)}</Dato>
+                                </dl> : errorPlan
+                                ? <p role="alert" className="text-sm text-red-700">{errorPlan} <button type="button" className="underline" onClick={() => { setErrorPlan(''); setIntentoPlan(n => n + 1); }}>Reintentar</button></p>
+                                : <p role="status" className="text-sm text-jades-muted">Consultando condiciones históricas…</p>}
+                            </div>
+                          </details>
+                        </div>
+                      </td>
+                    </tr>
                   )}
                 </React.Fragment>
             );
@@ -391,7 +403,7 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
           <div className="md:px-6">
             <div className="flex justify-between text-xs mb-2">
               <span className="text-emerald-100/70 font-medium">Crédito utilizado</span>
-              <span className="font-bold">{condicion ? `${usoPct.toFixed(4)}%` : '—'}</span>
+              <span className="font-bold">{condicion ? `${usoPct.toFixed(2)}%` : '—'}</span>
             </div>
             <div
                 role="progressbar"
@@ -415,7 +427,7 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
             </p>
           </div>
           <div className="md:pl-6">
-            <p className="text-xs text-emerald-100/70 font-medium">Próximo pago</p>
+            <p className="text-xs text-emerald-100/70 font-medium">{deuda?.proximoPago && (deuda.proximoPago.vencida || deuda.proximoPago.fechaVencimiento < hoyLima()) ? 'Pago vencido más antiguo' : 'Próximo pago'}</p>
             <p className="text-2xl font-bold mt-1">
               {deuda?.proximoPago ? dinero(deuda.proximoPago.importePendiente, deuda.proximoPago.moneda) : dinero(0, moneda)}
             </p>
@@ -454,20 +466,16 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
               </p>
           ) : condicion ? (
               <div className="jades-finance-grid grid grid-cols-2 lg:grid-cols-4 gap-px bg-jades-line border-t border-jades-line">
-                <Dato etiqueta="Tipo y valor de tasa">{resumenTasaCompensatoria(condicion)}</Dato>
+                <Dato etiqueta="Tasa de interés">{resumenTasaCompensatoria(condicion)}{condicion.tipoTasa === 'NOMINAL' && condicion.capitalizacionTasa && <span className="block font-normal text-jades-muted">Capitalización {etiquetaPeriodo(condicion.capitalizacionTasa).toLowerCase()}</span>}</Dato>
                 <Dato etiqueta="Moneda">{etiquetaMoneda(condicion.monedaCredito)}</Dato>
                 <Dato etiqueta="Límite máximo">{dinero(condicion.limiteCredito, condicion.monedaCredito)}</Dato>
-                      <Dato etiqueta="Crédito utilizado">{dinero(condicion.creditoUtilizado, condicion.monedaCredito)}</Dato>
-                      <Dato etiqueta="Crédito disponible">{dinero(condicion.creditoDisponible, condicion.monedaCredito)}</Dato>
                 <Dato etiqueta="Plazo máximo">{condicion.plazoMaximo} meses</Dato>
                 <Dato etiqueta="Corte mensual">
                   Día {condicion.diaCorte} · {horaCorta(condicion.horaCorte)}
                 </Dato>
                 <Dato etiqueta="Día de pago">Día {condicion.diaPago}</Dato>
                 <Dato etiqueta="Tasa moratoria">{resumenTasaMoratoria(condicion)}</Dato>
-                <Dato etiqueta="Estado">
-                  <EstadoBadge estado={activo ? 'Activo' : 'Inactivo'} />
-                </Dato>
+                <Dato etiqueta="Crédito utilizado">{dinero(condicion.creditoUtilizado, condicion.monedaCredito)}</Dato>
               </div>
           ) : (
               <p className="mx-5 mb-5 text-xs text-jades-muted bg-jades-subtle rounded-xl p-4">
