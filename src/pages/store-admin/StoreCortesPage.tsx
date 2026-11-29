@@ -1,7 +1,7 @@
 import { SelectorFiltro, SelectorMes } from '../../components/shared/SelectorFiltro';
 import { identificarObligacion } from '../../features/cobranzas/cuentas';
 import { Paginacion } from '../../components/shared/Paginacion';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, CircleCheck, Clock, Download, Eye, Search, Users, Wallet } from 'lucide-react';
 import { descargarExcel, type HojaExcel } from '../../features/cobranzas/excel';
 import { ModalShell, cuerpoModal } from '../../components/store-admin/ModalShell';
@@ -66,12 +66,9 @@ function comprasOrdenadas(corte: CorteResponse) {
 
 type CompraDelCorte = { corte: CorteResponse; compra: CorteResponse['compras'][number] };
 
-const indicadores = [
-  { titulo: 'Capital por cobrar', campo: 'totalCapitalExigible' },
-  { titulo: 'Interés por financiamiento', campo: 'totalInteresesPeriodo' },
-  { titulo: 'Interés por atraso', campo: 'totalMoraAcumulada' },
-  { titulo: 'Total por cobrar', campo: 'totalExigible' },
-] as const;
+function sumarImportes(datos: CorteItemData[]) {
+  return datos.reduce((total, f) => total + Math.round(f.totalPagar * 100), 0) / 100;
+}
 
 function tieneMovimientos(corte: CorteResponse) {
   return corte.compras.length > 0 || corte.obligaciones.length > 0 || corte.pagosRegistrados.length > 0;
@@ -120,38 +117,47 @@ function montoResumen(cortes: CorteResponse[], moneda: string, campo: keyof Cort
   return Math.round(cortes.filter(c => c.moneda === moneda).reduce((s, c) => s + c.resumen[campo], 0) * 100) / 100;
 }
 
-function clientesConMovimientos(cortes: CorteResponse[]) {
-  return new Set(cortes.filter(c => c.compras.length || c.obligaciones.length || c.pagosRegistrados.length).map(c => c.idCliente)).size;
-}
-
 function productosTexto(detalles: VentaResponse['detalles']) {
   return detalles.map(d => d.cantidad + ' × ' + d.nombreProducto + ' (' + d.subtotal.toFixed(2) + ')').join(' / ');
 }
 
-function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], filas: CorteItemData[], moneda: string) {
+function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], filas: CorteItemData[], moneda: string, individual = false) {
   const monedas = moneda ? [moneda] : ['PEN', 'USD'];
-  const compras = cortes.flatMap(corte => comprasOrdenadas(corte).map(compra => ({ corte, compra })));
+  const compras = [...cortes].sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).flatMap(corte => comprasOrdenadas(corte).map(compra => ({ corte, compra })));
+  const nombrePeriodo = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ciclo + '-01T12:00:00Z'));
+  const contexto = [
+    cortes[0]?.nombreTienda ?? 'JADES',
+    ...(individual && cortes[0] ? [cortes[0].nombreCliente + ' · DNI ' + cortes[0].documentoCliente] : []),
+    'Periodo: ' + nombrePeriodo + ' · Actualizado al ' + fecha(dia) + ' · ' + (moneda === 'PEN' ? 'Soles (PEN)' : moneda === 'USD' ? 'Dólares (USD)' : 'Soles y dólares'),
+  ];
   const resumen: HojaExcel = {
-    nombre: 'Resumen', encabezados: ['Concepto', ...monedas], anchos: [42, ...monedas.map(() => 24)], filtro: false, filasImportes: [6, 7, 8, 9, 10, 11],
+    nombre: 'Resumen', encabezados: ['Indicador', ...monedas], anchos: [46, ...monedas.map(() => 26)], filtro: false, filasImportes: [0, 1, 2, 5, 6, 7, 8, 10, 11, 12, 13], monedasColumnas: monedas,
+    filasDestacadas: [0, 8, 13], filasSeccion: [4, 9], filasAlerta: [2],
     filas: [
-      ['Comercio', cortes[0]?.nombreTienda ?? ''],
-      ['Periodo de facturación', ciclo],
-      ['Fecha de evaluación', dia],
-      ['Moneda', ...monedas],
-      ['Clientes con movimientos (por moneda)', ...monedas.map(m => clientesConMovimientos(cortes.filter(c => c.moneda === m)))],
-      ['Clientes únicos (todas las seleccionadas)', clientesConMovimientos(cortes)],
-      ...indicadores.map(({ titulo, campo }) => [titulo, ...monedas.map(m => montoResumen(cortes, m, campo))]),
-      ['Cobrado en el listado', ...monedas.map(m => montoResumen(cortes, m, 'totalPagadoListado'))],
+      ['Total por cobrar', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
+      ['Total cobrado', ...monedas.map(m => montoResumen(cortes, m, 'totalPagadoListado'))],
       ['Total vencido', ...monedas.map(m => totalVencido(cortes, m))],
       ['Clientes con deuda (únicos)', clientesConDeuda(cortes)],
+      ['Composición del saldo pendiente'],
+      ['Capital pendiente', ...monedas.map(m => montoResumen(cortes, m, 'totalCapitalExigible'))],
+      ['Interés por financiamiento', ...monedas.map(m => montoResumen(cortes, m, 'totalInteresesPeriodo'))],
+      ['Interés por mora', ...monedas.map(m => montoResumen(cortes, m, 'totalMoraAcumulada'))],
+      ['Total por cobrar', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
+      ['Origen del saldo pendiente'],
+      ['Pendiente del ciclo', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && f.fechaCorte?.slice(0, 7) === ciclo)))],
+      ['Deuda de ciclos anteriores', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && !!f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo)))],
+      ['Otras obligaciones sin clasificar', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && (!f.fechaCorte || f.fechaCorte.slice(0, 7) > ciclo))))],
+      ['Total pendiente de cobro', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
     ],
+    nota: 'Saldos evaluados a la fecha de actualización; no son una copia histórica congelada. Los clientes con deuda se cuentan una sola vez en el conjunto de monedas seleccionado.',
   };
-  const pendientes = filas.filter(f => f.estado !== 'Pagado');
-  const pagadas = filas.filter(f => f.estado === 'Pagado');
+  const orden = (a: CorteItemData, b: CorteItemData) => a.cliente.localeCompare(b.cliente, 'es-PE') || (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago);
+  const pendientes = filas.filter(f => f.estado !== 'Pagado').sort(orden);
+  const pagadas = filas.filter(f => f.estado === 'Pagado').sort(orden);
   const hojas: HojaExcel[] = [
     resumen,
-    { nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Periodo', 'Fecha de corte', 'Estado del corte consultado', 'Ventas del ciclo', 'Capital por cobrar', 'Interés por cobrar', 'Mora', 'Total por cobrar', 'Total cobrado', 'Total vencido'], anchos: [30, 15, 12, 14, 20, 27, 20, 20, 20, 16, 20, 20, 20], importes: [6, 7, 8, 9, 10, 11, 12],
-      filas: cortes.filter(tieneMovimientos).map(c => [c.nombreCliente, c.documentoCliente, c.moneda, c.ciclo, etiquetaCorte(c), estadoCorte(c, ahoraLima()), c.resumen.totalComprasCiclo, c.resumen.totalCapitalExigible, c.resumen.totalInteresesPeriodo, c.resumen.totalMoraAcumulada, c.resumen.totalExigible, c.resumen.totalPagadoListado, totalVencido([c], c.moneda)]) },
+    { nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Periodo', 'Fecha de corte', 'Estado del corte consultado', 'Ventas del ciclo', 'Capital por cobrar', 'Interés por cobrar', 'Mora', 'Total por cobrar', 'Total cobrado', 'Total vencido', 'Pendiente del ciclo', 'Deuda anterior', 'Otras obligaciones'], anchos: [30, 15, 12, 14, 20, 27, 20, 20, 20, 16, 20, 20, 20, 20, 20, 20], importes: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      filas: cortes.filter(tieneMovimientos).sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).map(c => [c.nombreCliente, c.documentoCliente, c.moneda, c.ciclo, etiquetaCorte(c), estadoCorte(c, ahoraLima()), c.resumen.totalComprasCiclo, c.resumen.totalCapitalExigible, c.resumen.totalInteresesPeriodo, c.resumen.totalMoraAcumulada, c.resumen.totalExigible, c.resumen.totalPagadoListado, totalVencido([c], c.moneda), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && f.fechaCorte?.slice(0, 7) === ciclo)), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && !!f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo)), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && (!f.fechaCorte || f.fechaCorte.slice(0, 7) > ciclo)))]) },
     { nombre: 'Ventas del ciclo', encabezados: ['Cliente', 'Referencia', 'Modalidad', 'Cuotas', 'Moneda', 'Fecha de compra', 'Corte asignado', 'Primer pago pactado', 'Monto de compra', 'Interés estimado', 'Productos y servicios'], anchos: [28, 20, 18, 10, 12, 22, 22, 20, 18, 20, 60], importes: [8, 9], fechaHora: [5, 6], fechas: [7],
       filas: compras.map(({ corte, compra }) => [corte.nombreCliente, compra.codigoCredito ?? 'Venta #' + compra.idVenta, compra.modalidadPago === 'UNICO' ? 'Pago único' : 'En cuotas', compra.numeroCuotas, corte.moneda, compra.horaVenta ? compra.fechaVenta + 'T' + compra.horaVenta : compra.fechaVenta, compra.fechaCorteAsignada, compra.fechaPagoAsignada, compra.totalVenta, compra.interesEstimado, productosTexto(compra.detalles)]) },
     { nombre: 'Por cobrar', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Días de atraso', 'Capital', 'Interés', 'Mora', 'Total por cobrar', 'Estado', 'Productos y servicios'], anchos: [28, 30, 12, 18, 22, 18, 16, 16, 16, 16, 20, 18, 60], importes: [7, 8, 9, 10], fechas: [3, 5], fechaHora: [4],
@@ -159,7 +165,12 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
     { nombre: 'Pagos registrados', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Pago realizado', 'Medio de pago', 'Días de atraso', 'Capital pagado', 'Interés pagado', 'Mora pagada', 'Total pagado', 'Estado', 'Productos y servicios'], anchos: [28, 30, 12, 18, 22, 18, 22, 20, 16, 18, 18, 18, 18, 16, 60], importes: [9, 10, 11, 12], fechas: [3, 5], fechaHora: [4, 6],
       filas: pagadas.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.fechaPagoEfectivo, f.medioPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, f.estado, productosTexto(f.detalles)]) },
   ];
-  descargarExcel('JADES-corte-' + ciclo + (moneda ? '-' + moneda : '') + '-al-' + dia, hojas);
+  descargarExcel('JADES-corte-' + ciclo + (individual ? '-cliente-' + cortes[0]?.idCliente : '') + (moneda ? '-' + moneda : '') + '-al-' + dia, hojas.map(h => ({
+    ...h,
+    titulo: 'JADES · ' + (h.nombre === 'Resumen' ? 'Reporte mensual de cobranza' : h.nombre),
+    contexto,
+    columnaMoneda: h.encabezados.indexOf('Moneda'),
+  })));
 }
 
 function fechaConHora(valor: string | null | undefined) {
@@ -238,7 +249,8 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
   const anteriores = pendientes.filter(f => !!f.fechaCorte && f.fechaCorte.slice(0, 7) < corte.ciclo);
   const delCiclo = pendientes.filter(f => f.fechaCorte?.slice(0, 7) === corte.ciclo);
   const otros = pendientes.filter(f => !anteriores.includes(f) && !delCiclo.includes(f));
-  const sumar = (datos: CorteItemData[]) => datos.reduce((total, f) => total + Math.round(f.totalPagar * 100), 0) / 100;
+  const sumar = sumarImportes;
+  const [tab, setTab] = useState<'ventas' | 'pendientes' | 'pagos'>('ventas');
   const pendienteCiclo = sumar(delCiclo);
   const deudaAnterior = sumar(anteriores);
   const deudaOtros = sumar(otros);
@@ -253,8 +265,12 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
     { titulo: 'Otras obligaciones', subtotal: 'Subtotal de otras obligaciones', descripcion: 'Obligaciones que no se han podido clasificar dentro del ciclo o de los cortes anteriores.', datos: otros },
     { titulo: 'Pagos registrados', subtotal: 'Total cobrado', descripcion: 'Cobros incluidos en el reporte consultado.', datos: pagos },
   ];
-  return <ModalShell titulo="Reporte de cobranza" descripcion={corte.nombreCliente + ' · DNI ' + corte.documentoCliente + ' · ' + nombrePeriodo} onClose={onClose} ancho="detalle">
-    <div className={cuerpoModal}>
+  return <div className="space-y-[18px]">
+      <button type="button" onClick={onClose} className="inline-flex items-center gap-2 text-sm font-medium text-jades-muted hover:text-jades-primary"><ArrowLeft className="size-4"/> Volver a cortes y cobranzas</button>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-xl font-bold text-jades-ink">Reporte de cobranza</h2><p className="mt-1 text-sm text-jades-ink">{corte.nombreCliente} · DNI {corte.documentoCliente}</p><p className="mt-1 text-xs text-jades-muted">{nombrePeriodo} · {corte.moneda === 'PEN' ? 'Soles (PEN)' : 'Dólares (USD)'}</p></div>
+        <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-jades-primary px-4 text-sm font-semibold text-white hover:bg-jades-hover" onClick={() => descargarInforme(corte.ciclo, dia, [corte], filas, corte.moneda, true)}><Download className="size-4"/> Exportar reporte</button>
+      </header>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
         <div className="min-w-0">
           <p className="text-xs text-jades-muted">{fechas.length === 1 ? 'Fecha y hora de corte' : 'Fechas de corte del periodo'}</p>
@@ -262,29 +278,27 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
         </div>
         <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (estado === 'Cerrado' ? 'bg-jades-soft text-jades-primary' : 'bg-jades-subtle text-jades-muted')}>{estado}</span>
       </div>
-      <section className="space-y-3">
-        <div className="rounded-xl bg-jades-navy p-5 text-white">
-          <p className="text-sm font-medium text-emerald-100">Total pendiente de cobro</p>
+      <section className="grid gap-3 md:grid-cols-3">
+        <div className="flex flex-col justify-center rounded-xl bg-jades-navy p-5 text-white">
+          <div className="mb-2 flex items-center gap-2 text-emerald-100"><Wallet className="size-5"/><p className="text-sm font-medium">Total pendiente de cobro</p></div>
           <p className="mt-1 break-words text-3xl font-bold tabular-nums">{m(corte.resumen.totalExigible)}</p>
           <p className="mt-2 text-xs text-emerald-100">Actualizado al {fecha(dia)} · Incluye los saldos anteriores del reporte.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-jades-line bg-white p-4">
-            <p className="text-sm font-medium text-jades-muted">Pendiente del ciclo seleccionado</p>
+          <div className="flex flex-col justify-center rounded-xl border border-jades-line bg-white p-5">
+            <div className="mb-2 flex items-center gap-2 text-jades-primary"><Clock className="size-5"/><p className="text-sm font-medium text-jades-muted">Pendiente del ciclo seleccionado</p></div>
             <p className="mt-2 break-words text-xl font-bold tabular-nums text-jades-ink">{m(pendienteCiclo)}</p>
             <p className="mt-1 text-xs text-jades-muted">{delCiclo.length} {delCiclo.length === 1 ? 'obligación pendiente' : 'obligaciones pendientes'}</p>
           </div>
-          <div className={'rounded-xl border p-4 ' + (deudaAnterior > 0 ? 'border-red-100 bg-red-50' : 'border-jades-line bg-white')}>
-            <p className="text-sm font-medium text-jades-muted">Deuda de ciclos anteriores</p>
+          <div className={'flex flex-col justify-center rounded-xl border p-5 ' + (deudaAnterior > 0 ? 'border-red-100 bg-red-50' : 'border-jades-line bg-white')}>
+            <div className="mb-2 flex items-center gap-2 text-jades-danger"><AlertTriangle className="size-5"/><p className="text-sm font-medium text-jades-muted">Deuda de ciclos anteriores</p></div>
             <p className={'mt-2 break-words text-xl font-bold tabular-nums ' + (deudaAnterior > 0 ? 'text-jades-danger' : 'text-jades-ink')}>{m(deudaAnterior)}</p>
             <p className="mt-1 text-xs text-jades-muted">{anteriores.length} {anteriores.length === 1 ? 'obligación pendiente' : 'obligaciones pendientes'} de otros cortes</p>
           </div>
-        </div>
-        {otros.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jades-line bg-jades-subtle p-3 text-sm"><span>Otras obligaciones sin clasificar</span><strong className="tabular-nums">{m(deudaOtros)}</strong></div>}
-        {diferencia !== 0 && <p role="status" className="rounded-lg border border-jades-line bg-jades-subtle p-3 text-xs text-jades-muted">El desglose de las obligaciones disponibles no coincide con el total informado por el servidor. Revisa el detalle del reporte.</p>}
+        {otros.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jades-line bg-jades-subtle p-3 text-sm md:col-span-3"><span>Otras obligaciones sin clasificar</span><strong className="tabular-nums">{m(deudaOtros)}</strong></div>}
+        {diferencia !== 0 && <p role="status" className="rounded-lg border border-jades-line bg-jades-subtle p-3 text-xs text-jades-muted md:col-span-3">El desglose de las obligaciones disponibles no coincide con el total informado por el servidor. Revisa el detalle del reporte.</p>}
       </section>
-      <section className="space-y-3">
-        <h4 className="text-sm font-bold text-jades-ink">Desglose de la deuda</h4>
+      <section className="space-y-3 rounded-xl border border-jades-line bg-white p-5">
+        <h4 className="text-base font-bold text-jades-ink">Desglose de la deuda</h4>
         <dl className="grid grid-cols-1 gap-4 rounded-xl border border-jades-line p-4 text-sm sm:grid-cols-3">
           {[
             ['Capital por cobrar', m(corte.resumen.totalCapitalExigible)], ['Interés por financiamiento', m(corte.resumen.totalInteresesPeriodo)], ['Interés por mora', m(corte.resumen.totalMoraAcumulada)],
@@ -296,7 +310,13 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
           <div><dt className="text-xs text-jades-muted">Fecha de pago pactada</dt><dd className="mt-1 font-semibold text-jades-ink">{corte.fechaLimitePago ? fecha(corte.fechaLimitePago) : 'Consultar obligaciones'}</dd></div>
         </dl>
       </section>
-      <section className="space-y-3">
+      <section className="rounded-xl border border-jades-line bg-white">
+        <div className="px-5 pt-5"><h3 className="text-base font-bold text-jades-ink">Detalle del periodo</h3><p className="mt-1 text-xs text-jades-muted">Consulta las operaciones y sus importes.</p></div>
+        <div role="group" aria-label="Detalle del periodo" className="flex flex-wrap gap-x-5 border-b border-jades-line px-5 pt-3">
+          {([['ventas', 'Ventas del ciclo'], ['pendientes', 'Obligaciones pendientes'], ['pagos', 'Pagos registrados']] as const).map(([valor, etiqueta]) => <button key={valor} type="button" aria-pressed={tab === valor} onClick={() => setTab(valor)} className={'border-b-2 px-1 py-3 text-sm font-medium transition ' + (tab === valor ? 'border-jades-primary text-jades-primary' : 'border-transparent text-jades-muted hover:text-jades-ink')}>{etiqueta}</button>)}
+        </div>
+        <div className="space-y-5 p-5">
+      {tab === 'ventas' && <section className="space-y-3">
         <div><h4 className="text-sm font-bold text-jades-ink">Ventas del ciclo</h4><p className="mt-1 text-xs text-jades-muted">Ordenadas por fecha de venta. Consulta los productos, intereses y el plan completo de cada operación.</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
           <table className="w-full min-w-[650px] table-fixed text-left text-xs">
@@ -306,8 +326,8 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
             {!corte.compras.length && <tr><td colSpan={6} className="p-4 text-center text-jades-muted">No hay ventas asignadas a este ciclo.</td></tr>}</tbody>
           </table>
         </div>
-      </section>
-      {grupos.filter(g => g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo').map(g => <section key={g.titulo} className="space-y-3">
+      </section>}
+      {tab !== 'ventas' && grupos.filter(g => tab === 'pagos' ? g.titulo === 'Pagos registrados' : g.titulo !== 'Pagos registrados' && (g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo')).map(g => <section key={g.titulo} className="space-y-3">
         <div><h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4><p className="mt-1 text-xs text-jades-muted">{g.descripcion}</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
           <table className="w-full min-w-[650px] table-fixed text-left text-xs">
@@ -316,7 +336,7 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
             <tbody className="divide-y divide-jades-line">{[...g.datos].sort((a,b) => (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago)).map(f => <tr key={f.id}>
               <td className="p-3 font-semibold">{f.obligacion}</td><td className="p-3">{fecha(f.fechaPago)}</td><td className="p-3">{m(f.capital)}</td><td className="p-3">{m(f.interesCompensatorio)}</td><td className="p-3">{m(f.mora)}</td><td className="p-3 font-semibold">{m(f.totalPagar)}</td><td className="p-2"><EstadoBadge estado={f.estado}/></td><td className="p-1 text-center"><button type="button" title="Ver detalle" aria-label={'Ver ' + f.obligacion} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onObligacion(f)}><Eye className="size-4"/></button></td>
             </tr>)}
-            {!g.datos.length && <tr><td colSpan={8} className="p-4 text-center text-jades-muted">Sin obligaciones por cobrar en este ciclo. Las cuotas futuras están en el detalle de cada venta.</td></tr>}</tbody>
+            {!g.datos.length && <tr><td colSpan={8} className="p-4 text-center text-jades-muted">{tab === 'pagos' ? 'No hay pagos registrados en el reporte.' : 'Sin obligaciones por cobrar en este ciclo. Las cuotas futuras están en el detalle de cada venta.'}</td></tr>}</tbody>
             <tfoot className="border-t border-jades-line bg-jades-subtle text-jades-ink"><tr>
               <th scope="row" colSpan={5} className="px-3 py-3 text-left text-xs font-semibold">{g.subtotal}</th>
               <td className="break-words px-3 py-3 text-xs font-bold tabular-nums">{m(sumar(g.datos))}</td>
@@ -325,9 +345,10 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
           </table>
         </div>
       </section>)}
+        </div>
+      </section>
       <p className="text-xs text-jades-muted">El reporte se consulta dinámicamente. Los pagos y la mora se evalúan al día de hoy; no es una copia histórica congelada.</p>
-    </div>
-  </ModalShell>;
+  </div>;
 }
 
 export function StoreCortesPage({ idTienda }: { idTienda: number }) {
@@ -337,7 +358,8 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const dia = hoy;
   const [intento, setIntento] = useState(0);
   const [consulta, setConsulta] = useState<{ clave: string; datos: CorteResponse[]; error: string; consultado?: string; ventas?: VentaResponse[]; errorVentas?: string }>();
-  const [clienteSeleccionado, setClienteSeleccionado] = useState<CorteResponse | null>(null);
+  const [clienteSeleccionado, setClienteSeleccionado] = useState<{ idCliente: number; moneda: string } | null>(null);
+  const scrollListado = useRef(0);
   const [seleccionado, setSeleccionado] = useState<CorteItemData | null>(null);
   const [compraSeleccionada, setCompraSeleccionada] = useState<CompraDelCorte | null>(null);
   const [busqueda, setBusqueda] = useState('');
@@ -395,7 +417,10 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const total = filtradas.length;
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(total / 10)));
   const monedas = moneda ? [moneda] : ['PEN', 'USD'];
+  const corteDetalle = clienteSeleccionado ? cortes.find(c => c.idCliente === clienteSeleccionado.idCliente && c.moneda === clienteSeleccionado.moneda) : undefined;
+  const volver = () => { setClienteSeleccionado(null); window.requestAnimationFrame(() => window.scrollTo(0, scrollListado.current)); };
   return <div className="space-y-[18px]">
+    {clienteSeleccionado ? (corteDetalle ? <DetalleClienteCorte key={corteDetalle.idCliente + '-' + corteDetalle.moneda} corte={corteDetalle} filas={filasDelCorte([corteDetalle], dia, resultado?.ventas ?? [])} dia={dia} ahora={ahora} onClose={volver} onVenta={setCompraSeleccionada} onObligacion={setSeleccionado}/> : <div className="space-y-3"><button type="button" className="text-sm font-medium text-jades-primary" onClick={volver}>Volver a cortes y cobranzas</button><p role="status" className="text-sm text-jades-muted">{resultado ? 'No hay datos del cliente para esta consulta.' : 'Actualizando reporte…'}</p></div>) : <>
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><h2 className="text-xl font-bold text-jades-ink">Cortes y cobranzas</h2><p className="mt-1 text-sm text-jades-muted">Consulta los reportes de facturación y cobranza de tus clientes.</p></div>
       <div className="flex flex-wrap items-end gap-3">
@@ -431,7 +456,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
           <button type="button" title="Exportar el corte completo del mes y moneda seleccionados" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-jades-primary px-4 text-sm font-semibold text-white transition hover:bg-jades-hover disabled:opacity-50" disabled={!filas.length && !cortes.some(c => c.compras.length)} onClick={() => descargarInforme(ciclo, dia, cortes, filas, moneda)}><Download aria-hidden="true" className="size-4"/> Exportar a Excel</button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-y border-jades-line px-5 py-4">
-          <div className="relative w-full min-w-0 sm:max-w-[360px]"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar por nombre o DNI" placeholder="Buscar cliente u obligación" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
+          <div className="relative w-full min-w-0 sm:max-w-[360px]"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar por nombre o DNI" placeholder="Buscar por nombre o DNI" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
 
           <div className="w-full sm:w-[220px]">          <SelectorFiltro nombre="Moneda" valor={moneda} opciones={[[ '', 'Todas las monedas'], ['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']]} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/></div>
         </div>
@@ -446,7 +471,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
                 <td className="break-words px-4 py-4 font-bold tabular-nums text-jades-ink">{dinero(corte.resumen.totalExigible, corte.moneda)}</td>
                 <td className="break-words px-4 py-4 tabular-nums">{dinero(corte.resumen.totalPagadoListado, corte.moneda)}</td>
                 <td className={'break-words px-4 py-4 tabular-nums ' + (totalVencido([corte], corte.moneda) > 0 ? 'font-semibold text-jades-danger' : 'text-jades-muted')}>{dinero(totalVencido([corte], corte.moneda), corte.moneda)}</td>
-                <td className="px-1 py-4 text-center"><button type="button" title="Ver reporte del cliente" aria-label={'Ver reporte de ' + corte.nombreCliente} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => setClienteSeleccionado(corte)}><Eye aria-hidden="true" className="size-[18px]"/></button></td>
+                <td className="px-1 py-4 text-center"><button type="button" title="Ver reporte del cliente" aria-label={'Ver reporte de ' + corte.nombreCliente} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => { scrollListado.current = window.scrollY; setClienteSeleccionado({ idCliente: corte.idCliente, moneda: corte.moneda }); window.scrollTo(0, 0); }}><Eye aria-hidden="true" className="size-[18px]"/></button></td>
               </tr>)}
               {!filtradas.length && <tr><td colSpan={6} className="p-10 text-center text-jades-muted">No hay clientes con movimientos para esta consulta.</td></tr>}
             </tbody>
@@ -455,7 +480,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
         <Paginacion total={total} pagina={paginaActual} onCambiar={setPagina} etiqueta="clientes"/>
       </div>
     </>}
-    {clienteSeleccionado && !compraSeleccionada && !seleccionado && <DetalleClienteCorte corte={clienteSeleccionado} filas={filasDelCorte([clienteSeleccionado], dia, resultado?.ventas ?? [])} dia={dia} ahora={ahora} onClose={() => setClienteSeleccionado(null)} onVenta={setCompraSeleccionada} onObligacion={setSeleccionado}/>}
+    </>}
     {compraSeleccionada && <DetalleCompra key={compraSeleccionada.compra.idVenta} dato={compraSeleccionada} onClose={() => setCompraSeleccionada(null)}/>}
     {seleccionado && <DetalleCorteModal titulo={seleccionado.estado === 'Pagado' ? 'Detalle del pago' : 'Detalle de la obligación'} corte={{ ...seleccionado, fechaEvaluacion: dia }} onClose={() => setSeleccionado(null)}/>}
   </div>;
