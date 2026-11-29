@@ -24,6 +24,5 @@ export function CronogramaCredito({ plan, definitivo = false, soloTabla = false 
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="text-xs text-jades-muted">Ajuste última cuota: {m(plan.ajusteUltimaCuota)}.</p>
   </section>;
 }

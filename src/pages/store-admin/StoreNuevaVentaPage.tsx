@@ -370,7 +370,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   }
 
   if (venta) return <div className={panel}>
-    <div className="flex gap-3 items-center"><CheckCircle className="w-8 h-8 text-jades-primary"/><div><h2 className="text-lg font-bold">Venta registrada</h2><p className="text-xs text-jades-muted">Venta N.° {venta.id} · {venta.nombreCliente}</p></div></div>
+    <div className="flex gap-3 items-center"><CheckCircle className="w-8 h-8 text-jades-primary"/><div><h2 className="text-lg font-bold">Venta registrada</h2><p className="text-xs text-jades-muted">{venta.nombreCliente}</p></div></div>
     <Datos datos={[
       ['Capital registrado', dinero(venta.totalVenta, venta.monedaVenta)], ['Modalidad', venta.modalidadPago],
       ['Fecha de venta', venta.fechaVenta], ['Corte asignado', venta.fechaCorteAsignada],
