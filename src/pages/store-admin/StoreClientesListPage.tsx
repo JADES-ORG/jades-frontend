@@ -1,6 +1,6 @@
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import React, { useEffect, useState } from 'react';
-import { Search, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { Search, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown, Users, UserCheck, UserMinus, Wallet } from 'lucide-react';
 import { consultarCondicionCrediticia, consultarCuentaCorriente, listarClientes } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
@@ -153,18 +153,21 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
             </div>
 
             {/* Resumen */}
-            <div className="jades-compact-metrics grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2 xl:grid-cols-4">
                 {[
-                    { etiqueta: 'Total de clientes', valor: metrica(clientes.length) },
-                    { etiqueta: 'Clientes activos', valor: metrica(activos.length) },
-                    { etiqueta: 'Clientes inactivos', valor: metrica(inactivos.length) },
-                    { etiqueta: 'Clientes con deuda', valor: metricaDeuda },
-                ].map((m) => (
-                    <div key={m.etiqueta} className="px-2 sm:px-4">
-                        <p className="text-[11px] text-jades-muted font-medium">{m.etiqueta}</p>
-                        <p className="text-2xl font-bold mt-1 text-jades-ink">
-                            {m.valor}
-                        </p>
+                    { etiqueta: 'Total de clientes', valor: metrica(clientes.length), icono: Users, tono: 'bg-jades-soft text-jades-primary' },
+                    { etiqueta: 'Clientes activos', valor: metrica(activos.length), icono: UserCheck, tono: 'bg-jades-soft text-jades-primary' },
+                    { etiqueta: 'Clientes inactivos', valor: metrica(inactivos.length), icono: UserMinus, tono: 'bg-jades-subtle text-jades-muted' },
+                    { etiqueta: 'Clientes con deuda', valor: metricaDeuda, icono: Wallet, tono: 'bg-jades-warning-bg text-jades-warning' },
+                ].map(({ etiqueta, valor, icono: Icono, tono }) => (
+                    <div key={etiqueta} className="flex min-h-[110px] min-w-0 items-start gap-3 rounded-xl border border-jades-line bg-white p-4">
+                        <span className={'grid size-11 shrink-0 place-items-center rounded-xl ' + tono}>
+                            <Icono aria-hidden="true" className="size-5"/>
+                        </span>
+                        <div className="min-w-0">
+                            <p className="text-sm font-medium text-jades-muted">{etiqueta}</p>
+                            <p className="mt-1 break-words text-2xl font-bold tabular-nums text-jades-ink">{valor}</p>
+                        </div>
                     </div>
                 ))}
             </div>
