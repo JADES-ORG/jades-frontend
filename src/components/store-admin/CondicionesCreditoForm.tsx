@@ -12,7 +12,7 @@ import {
 import type { PeriodoTasa } from '../../types/clientes';
 
 export const inputClase =
-    'w-full min-h-11 px-4 py-2 text-sm text-jades-ink bg-white border border-jades-line rounded-xl placeholder-jades-muted focus:border-jades-primary focus:ring-1 focus:ring-jades-primary outline-none disabled:bg-white disabled:text-jades-muted disabled:cursor-not-allowed';
+    'w-full min-h-11 px-4 py-2 text-sm text-jades-ink bg-white border border-jades-line rounded-xl placeholder-jades-muted focus:border-jades-primary focus:ring-1 focus:ring-jades-primary outline-none disabled:bg-jades-canvas disabled:text-jades-muted disabled:cursor-not-allowed';
 
 interface CampoProps {
     id: string;
@@ -122,7 +122,7 @@ export const CondicionesCreditoForm: React.FC<CondicionesCreditoFormProps> = ({
                             {opcionesPeriodo}
                         </Selector>
                     ) : (
-                        <input id="cc-cap-tasa" type="text" readOnly value="No aplica a tasa efectiva" className={`${inputClase} cursor-default`} />
+                        <input id="cc-cap-tasa" type="text" disabled value="No aplica a tasa efectiva" className={inputClase} />
                     )}
                 </Campo>
 
@@ -269,7 +269,7 @@ export const CondicionesCreditoForm: React.FC<CondicionesCreditoFormProps> = ({
                             {opcionesPeriodo}
                         </Selector>
                     ) : (
-                        <input id="cc-cap-mora" type="text" readOnly value="No aplica a tasa efectiva" className={`${inputClase} cursor-default`} />
+                        <input id="cc-cap-mora" type="text" disabled value="No aplica a tasa efectiva" className={inputClase} />
                     )}
                 </Campo>
             </div>
