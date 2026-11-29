@@ -50,7 +50,7 @@ export const RegistrarTiendaPage: React.FC<RegistrarTiendaPageProps> = ({
     if (isLoading) return;
     setError(null);
     if (!nombreComercial.trim() || !razonSocial.trim() || !direccion.trim() || !/^\d{11}$/.test(documento.trim())) {
-      setError('Completa los datos obligatorios de la tienda y su documento de 11 dígitos.');
+      setError('Completa los datos obligatorios de la tienda y su RUC de 11 dígitos.');
       return;
     }
     if (existente ? !lista?.datos.some(admin => admin.idUsuario === Number(idAdministrador))
@@ -78,7 +78,7 @@ export const RegistrarTiendaPage: React.FC<RegistrarTiendaPageProps> = ({
       setAdminContrasena('');
       onRegisterSuccess(nueva);
     } catch (e) {
-      setError(obtenerMensajeError(e));
+      setError(obtenerMensajeError(e).replace('documento indicado', 'RUC indicado'));
     } finally {
       setIsLoading(false);
     }
@@ -191,13 +191,13 @@ export const RegistrarTiendaPage: React.FC<RegistrarTiendaPageProps> = ({
               </div>
 
               <div>
-                <div className="mb-1 flex items-baseline gap-1"><label className="text-sm font-semibold text-slate-700" htmlFor="rt-documento-del-negocio">Documento del negocio</label><AyudaCampo etiqueta="Documento del negocio" texto="Número tributario o identificación del establecimiento." /></div>
+                <div className="mb-1 flex items-baseline gap-1"><label className="text-sm font-semibold text-slate-700" htmlFor="rt-documento-del-negocio">RUC</label><AyudaCampo etiqueta="RUC" texto="Registro Único de Contribuyentes del establecimiento (11 dígitos)." /></div>
                 <input id="rt-documento-del-negocio"
                   type="text"
                   required maxLength={11} minLength={11} inputMode="numeric" pattern="[0-9]{11}"
                   value={documento}
                   onChange={(e) => setDocumento(e.target.value)}
-                  placeholder="Ingresa el documento"
+                  placeholder="Ingresa el RUC"
                   className="w-full px-4 py-3 text-xs text-jades-ink bg-white border border-jades-line rounded-xl focus:border-jades-primary focus:ring-1 focus:ring-jades-primary outline-none"
                 />
               </div>

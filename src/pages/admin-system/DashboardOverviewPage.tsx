@@ -113,7 +113,7 @@ export const DashboardOverviewPage: React.FC<DashboardOverviewPageProps> = ({
               <tr>
                 <th className="py-3 px-6">TIENDA</th>
                 <th className="py-3 px-6">ID</th>
-                <th className="py-3 px-6">DOCUMENTO</th>
+                <th className="py-3 px-6">RUC</th>
                 <th className="py-3 px-6">ESTADO</th>
               </tr>
             </thead>
