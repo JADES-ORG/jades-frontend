@@ -1,3 +1,7 @@
+import { useEffect, useState } from 'react';
+import { consultarCronograma, consultarPagoUnico } from '../../api/finanzas';
+import { TasasHistoricas } from './TasasHistoricas';
+import type { CronogramaResponse, PagoUnicoResponse } from '../../types/finanzas';
 import { dinero, fecha } from '../../features/client-portal/model';
 import type { Moneda } from '../../types/finanzas';
 import type { DetalleVentaResponse } from '../../types/ventas';
@@ -7,6 +11,7 @@ import { EstadoBadge } from './EstadoBadge';
 export interface CorteItemData {
   id: string;
   idVenta?: number;
+  modalidadPago?: string;
   cliente: string;
   obligacion: string;
   fechaCorte: string | null;
@@ -41,6 +46,21 @@ function nombreMedio(valor?: string): string {
 }
 
 export function DetalleCorteModal({ corte, onClose, titulo = 'Detalle del corte' }: { corte: CorteItemData; onClose: () => void; titulo?: string }) {
+  const [historico, setHistorico] = useState<{ idVenta: number; plan: CronogramaResponse | null; unico: PagoUnicoResponse | null; error: boolean } | null>(null);
+  const [intento, setIntento] = useState(0);
+  const idVenta = corte.idVenta;
+  const modalidad = corte.modalidadPago;
+  useEffect(() => {
+    if (idVenta == null || (modalidad !== 'UNICO' && modalidad !== 'MENSUAL')) return;
+    const controller = new AbortController();
+    const consulta = modalidad === 'UNICO'
+      ? consultarPagoUnico(idVenta, controller.signal).then(unico => ({ plan: null, unico }))
+      : consultarCronograma(idVenta, controller.signal).then(plan => ({ plan, unico: null }));
+    consulta.then(datos => { if (!controller.signal.aborted) setHistorico({ idVenta, ...datos, error: false }); })
+      .catch(() => { if (!controller.signal.aborted) setHistorico({ idVenta, plan: null, unico: null, error: true }); });
+    return () => controller.abort();
+  }, [idVenta, modalidad, intento]);
+  const actual = historico?.idVenta === idVenta ? historico : null;
   const pagado = corte.estado === 'Pagado';
   const etiquetaTotal = pagado ? 'Total pagado' : 'Total a pagar';
   const importeProductos = corte.detalles.reduce((total, detalle) => total + detalle.subtotal, 0);
@@ -91,6 +111,7 @@ export function DetalleCorteModal({ corte, onClose, titulo = 'Detalle del corte'
           </div>
         </dl>
       </section>
+      {idVenta != null && (modalidad === 'UNICO' || modalidad === 'MENSUAL') && (actual?.error ? <p role="alert" className="text-xs text-jades-muted">No se pudieron consultar las condiciones originales. <button type="button" className="font-semibold text-jades-primary underline" onClick={() => { setHistorico(null); setIntento(n => n + 1); }}>Reintentar</button></p> : actual ? <TasasHistoricas plan={actual.plan} unico={actual.unico}/> : <p role="status" className="text-xs text-jades-muted">Consultando condiciones originales…</p>)}
       <section className="space-y-3">
         <div>
           <h4 className="text-sm font-bold text-jades-ink">Productos y servicios de la compra</h4>

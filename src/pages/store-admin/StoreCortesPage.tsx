@@ -1,3 +1,4 @@
+import { TasasHistoricas } from '../../components/store-admin/TasasHistoricas';
 import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro, SelectorMes } from '../../components/shared/SelectorFiltro';
 import { identificarObligacion } from '../../features/cobranzas/cuentas';
@@ -23,6 +24,7 @@ function filasDelCorte(cortes: CorteResponse[], dia: string, ventas: VentaRespon
     return [
       ...corte.obligaciones.map(obligacion => ({
         idVenta: obligacion.idVenta,
+        modalidadPago: compras.get(obligacion.idVenta)?.modalidadPago ?? fechas.get(obligacion.idVenta)?.modalidadPago,
         id: `cuota-${obligacion.idCuota}`,
         cliente,
         obligacion: identificarObligacion(compras.get(obligacion.idVenta)?.modalidadPago ?? fechas.get(obligacion.idVenta)?.modalidadPago, obligacion.numeroCuota, obligacion.codigoCredito),
@@ -40,6 +42,7 @@ function filasDelCorte(cortes: CorteResponse[], dia: string, ventas: VentaRespon
       })),
       ...corte.pagosRegistrados.map(pago => ({
         idVenta: pago.idVenta,
+        modalidadPago: pago.modalidadPago,
         id: `pago-${pago.idPago}`,
         cliente,
         obligacion: identificarObligacion(pago.modalidadPago, pago.numeroCuota, pago.codigoCredito),
@@ -59,6 +62,10 @@ function filasDelCorte(cortes: CorteResponse[], dia: string, ventas: VentaRespon
       })),
     ];
   });
+}
+
+function cobradoEnPeriodo(fila: CorteItemData, ciclo: string) {
+  return fila.estado === 'Pagado' && fila.fechaPagoEfectivo?.slice(0, 7) === ciclo;
 }
 
 function comprasOrdenadas(corte: CorteResponse) {
@@ -149,7 +156,8 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
   if (individual && !cliente) return;
   const orden = (a: CorteItemData, b: CorteItemData) => a.cliente.localeCompare(b.cliente, 'es-PE') || (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago);
   const pendientes = filas.filter(f => f.estado !== 'Pagado').sort(orden);
-  const pagadas = filas.filter(f => f.estado === 'Pagado').sort(orden);
+  const pagadas = filas.filter(f => cobradoEnPeriodo(f, ciclo)).sort(orden);
+  const pagosOtrosMeses = filas.filter(f => f.estado === 'Pagado' && !cobradoEnPeriodo(f, ciclo)).sort(orden);
   const origen = (f: CorteItemData) => f.fechaCorte?.slice(0, 7) === ciclo ? 'Ciclo seleccionado' : f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo ? 'Ciclos anteriores' : 'Sin clasificar';
   const porOrigen = (datos: CorteItemData[], tipo: string) => sumarImportes(datos.filter(f => origen(f) === tipo));
   const compras = [...cortes].sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).flatMap(corte => comprasOrdenadas(corte).map(compra => ({ corte, compra })));
@@ -165,7 +173,7 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
   const resumen: HojaExcel = {
     nombre: 'Resumen', encabezados: ['Indicador', ...monedas], anchos: [46, ...monedas.map(() => 25)], filtro: false, filasImportes: [], monedasColumnas: monedas,
     filasDestacadas: [], filasSeccion: [], filasAlerta: [], filas: [],
-    nota: 'Los saldos se evalúan a la fecha de actualización e incluyen las obligaciones pendientes del ciclo y de periodos anteriores.',
+    nota: 'Los saldos se evalúan a la fecha de actualización e incluyen las obligaciones pendientes del ciclo y de periodos anteriores. Total cobrado considera exclusivamente los pagos realizados en el mes seleccionado.',
   };
   function filaResumen(etiqueta: string, valores: (string | number)[], importe = false, tono?: 'destacado' | 'seccion' | 'alerta') {
     const i = resumen.filas.length;
@@ -188,7 +196,7 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
     filaResumen('Situación de cobranza', [], false, 'seccion');
   }
   filaResumen('Total por cobrar', totales('totalExigible'), true, 'destacado');
-  filaResumen('Total cobrado', totales('totalPagadoListado'), true);
+  filaResumen('Cobrado durante el mes', totales('totalPagadoListado'), true);
   filaResumen('Total vencido', monedas.map(m => totalVencido(cortes, m)), true, 'alerta');
   if (!cliente) {
     filaResumen('Clientes con deuda', monedas.map(m => clientesConDeuda(cortes.filter(c => c.moneda === m))));
@@ -209,7 +217,7 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
   const hojas: HojaExcel[] = [resumen];
   if (!cliente) {
     hojas.push({
-      nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Corte del periodo', 'Estado del corte', 'Pendiente del ciclo', 'Deuda anterior', 'Otras obligaciones', 'Total por cobrar', 'Total cobrado', 'Total vencido'],
+      nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Corte del periodo', 'Estado del corte', 'Pendiente del ciclo', 'Deuda anterior', 'Otras obligaciones', 'Total por cobrar', 'Cobrado durante el mes', 'Total vencido'],
       anchos: [27, 13, 11, 19, 17, 18, 17, 17, 18, 17, 17], importes: [5, 6, 7, 8, 9, 10],
       filas: cortes.filter(tieneMovimientos).sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).map(c => {
         const deuda = filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado');
@@ -225,6 +233,15 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
     { nombre: 'Pagos registrados', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Pago realizado', 'Medio de pago', 'Días de atraso', 'Capital pagado', 'Interés pagado', 'Mora pagada', 'Total pagado', 'Productos y servicios'], anchos: [27, 27, 11, 16, 19, 16, 19, 17, 13, 16, 16, 16, 17, 38], importes: [9, 10, 11, 12], fechas: [3, 5], fechaHora: [4, 6],
       filas: pagadas.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.fechaPagoEfectivo, f.medioPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, productosTexto(f.detalles)]) },
   ];
+  if (pagosOtrosMeses.length) {
+    const hojaPagos = detalle.find(h => h.nombre === 'Pagos registrados')!;
+    detalle.push({
+      ...hojaPagos,
+      nombre: 'Pagos de otros meses',
+      nota: 'Obligaciones del corte seleccionado pagadas en otro mes. Estos importes son informativos y no se suman al cobrado durante el mes.',
+      filas: pagosOtrosMeses.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.fechaPagoEfectivo, f.medioPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, productosTexto(f.detalles)]),
+    });
+  }
   function seleccionarColumnas(h: HojaExcel, indices: number[]): HojaExcel {
     const ajustar = (columnas?: number[]) => columnas?.filter(i => indices.includes(i)).map(i => indices.indexOf(i));
     return { ...h, encabezados: indices.map(i => h.encabezados[i]), anchos: indices.map(i => h.anchos[i]), filas: h.filas.map(f => indices.map(i => f[i])), importes: ajustar(h.importes), fechas: ajustar(h.fechas), fechaHora: ajustar(h.fechaHora) };
@@ -301,6 +318,7 @@ function DetalleCompra({ dato, onClose }: { dato: CompraDelCorte; onClose: () =>
             </tbody>
           </table>
         </div>}
+        {(plan || unico) && <TasasHistoricas plan={plan} unico={unico}/>}
         {plan && <p className="text-xs text-jades-muted">La última cuota puede variar ligeramente por el redondeo a dos decimales.</p>}
       </section>
       <button type="button" onClick={onClose} className="flex items-center gap-2 text-sm font-semibold text-jades-primary"><ArrowLeft className="size-4"/> Volver al reporte del cliente</button>
@@ -311,7 +329,8 @@ function DetalleCompra({ dato, onClose }: { dato: CompraDelCorte; onClose: () =>
 function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObligacion }: { corte: CorteResponse; filas: CorteItemData[]; dia: string; ahora: string; onClose: () => void; onVenta: (dato: CompraDelCorte) => void; onObligacion: (fila: CorteItemData) => void }) {
   const m = (n: number) => dinero(n, corte.moneda);
   const pendientes = filas.filter(f => f.estado !== 'Pagado');
-  const pagos = filas.filter(f => f.estado === 'Pagado');
+  const pagos = filas.filter(f => cobradoEnPeriodo(f, corte.ciclo));
+  const pagosOtrosMeses = filas.filter(f => f.estado === 'Pagado' && !cobradoEnPeriodo(f, corte.ciclo));
   const anteriores = pendientes.filter(f => !!f.fechaCorte && f.fechaCorte.slice(0, 7) < corte.ciclo);
   const delCiclo = pendientes.filter(f => f.fechaCorte?.slice(0, 7) === corte.ciclo);
   const otros = pendientes.filter(f => !anteriores.includes(f) && !delCiclo.includes(f));
@@ -329,7 +348,8 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
     { titulo: 'Obligaciones del ciclo', subtotal: 'Subtotal pendiente del ciclo', descripcion: 'Pagos asignados al corte seleccionado que todavía están pendientes.', datos: delCiclo },
     { titulo: 'Deuda de ciclos anteriores', subtotal: 'Subtotal de deuda anterior', descripcion: 'Obligaciones impagas de cortes anteriores incluidas en el saldo actual.', datos: anteriores },
     { titulo: 'Otras obligaciones', subtotal: 'Subtotal de otras obligaciones', descripcion: 'Obligaciones que no se han podido clasificar dentro del ciclo o de los cortes anteriores.', datos: otros },
-    { titulo: 'Pagos registrados', subtotal: 'Total cobrado', descripcion: 'Cobros incluidos en el reporte consultado.', datos: pagos },
+    { titulo: 'Cobros del mes', subtotal: 'Total cobrado durante el mes', descripcion: 'Pagos realizados en el mes seleccionado, independientemente de su corte de origen.', datos: pagos, esPago: true },
+    { titulo: 'Pagos del corte en otros meses', subtotal: 'Importe informativo (no incluido en el total cobrado)', descripcion: 'Obligaciones del corte seleccionado que se pagaron en otro mes.', datos: pagosOtrosMeses, esPago: true },
   ];
   return <div className="space-y-[18px]">
       <button type="button" onClick={onClose} className="inline-flex items-center gap-2 text-sm font-medium text-jades-muted hover:text-jades-primary"><ArrowLeft className="size-4"/> Volver a cortes y cobranzas</button>
@@ -375,7 +395,7 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
           ].map(([k, v]) => <div key={k}><dt className="text-xs text-jades-muted">{k}</dt><dd className="mt-1 font-semibold tabular-nums text-jades-ink">{v}</dd></div>)}
         </dl>
         <dl className="grid grid-cols-1 gap-3 rounded-xl border border-jades-line bg-jades-subtle p-4 text-sm sm:grid-cols-3">
-          <div><dt className="text-xs text-jades-muted">Total cobrado en el reporte</dt><dd className="mt-1 font-bold tabular-nums text-jades-primary">{m(corte.resumen.totalPagadoListado)}</dd></div>
+          <div><dt className="text-xs text-jades-muted">Cobrado durante el mes</dt><dd className="mt-1 font-bold tabular-nums text-jades-primary">{m(corte.resumen.totalPagadoListado)}</dd></div>
           <div><dt className="text-xs text-jades-muted">Total vencido</dt><dd className="mt-1 font-semibold tabular-nums text-jades-ink">{m(totalVencido([corte], corte.moneda))}</dd></div>
           <div><dt className="text-xs text-jades-muted">Fecha de pago pactada</dt><dd className="mt-1 font-semibold text-jades-ink">{corte.fechaLimitePago ? fecha(corte.fechaLimitePago) : 'Consultar obligaciones'}</dd></div>
         </dl>
@@ -397,16 +417,16 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
           </table>
         </div>
       </section>}
-      {tab !== 'ventas' && grupos.filter(g => tab === 'pagos' ? g.titulo === 'Pagos registrados' : g.titulo !== 'Pagos registrados' && (g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo')).map(g => <section key={g.titulo} className="space-y-3">
+      {tab !== 'ventas' && grupos.filter(g => tab === 'pagos' ? g.esPago && (g.datos.length > 0 || g.titulo === 'Cobros del mes') : !g.esPago && (g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo')).map(g => <section key={g.titulo} className="space-y-3">
         <div><h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4><p className="mt-1 text-xs text-jades-muted">{g.descripcion}</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
           <table className="w-full min-w-[650px] table-fixed text-left text-xs">
             <colgroup>{[23, 16, 10, 10, 9, 12, 13, 7].map((ancho, i) => <col key={i} style={{ width: ancho + '%' }}/>)}</colgroup>
-            <thead className="bg-jades-subtle text-jades-muted"><tr>{['Obligación', 'Pago pactado', 'Capital', 'Interés', 'Mora', 'Total', 'Estado', ''].map((h,i) => <th key={i} className="p-3">{h || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
+            <thead className="bg-jades-subtle text-jades-muted"><tr>{['Obligación', g.esPago ? 'Fecha de pago' : 'Pago pactado', 'Capital', 'Interés', 'Mora', 'Total', 'Estado', ''].map((h,i) => <th key={i} className="p-3">{h || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
             <tbody className="divide-y divide-jades-line">{[...g.datos].sort((a,b) => (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago)).map(f => <tr key={f.id}>
-              <td className="p-3 font-semibold">{f.obligacion}</td><td className="p-3">{fecha(f.fechaPago)}</td><td className="p-3">{m(f.capital)}</td><td className="p-3">{m(f.interesCompensatorio)}</td><td className="p-3">{m(f.mora)}</td><td className="p-3 font-semibold">{m(f.totalPagar)}</td><td className="p-2"><EstadoBadge estado={f.estado}/></td><td className="p-1 text-center"><button type="button" title="Ver detalle" aria-label={'Ver ' + f.obligacion} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onObligacion(f)}><Eye className="size-4"/></button></td>
+              <td className="p-3 font-semibold">{f.obligacion}</td><td className="p-3">{fecha(g.esPago ? f.fechaPagoEfectivo : f.fechaPago)}</td><td className="p-3">{m(f.capital)}</td><td className="p-3">{m(f.interesCompensatorio)}</td><td className="p-3">{m(f.mora)}</td><td className="p-3 font-semibold">{m(f.totalPagar)}</td><td className="p-2"><EstadoBadge estado={f.estado}/></td><td className="p-1 text-center"><button type="button" title="Ver detalle" aria-label={'Ver ' + f.obligacion} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onObligacion(f)}><Eye className="size-4"/></button></td>
             </tr>)}
-            {!g.datos.length && <tr><td colSpan={8} className="p-4 text-center text-jades-muted">{tab === 'pagos' ? 'No hay pagos registrados en el reporte.' : 'Sin obligaciones por cobrar en este ciclo. Las cuotas futuras están en el detalle de cada venta.'}</td></tr>}</tbody>
+            {!g.datos.length && <tr><td colSpan={8} className="p-4 text-center text-jades-muted">{tab === 'pagos' ? 'No hay cobros durante el mes seleccionado.' : 'Sin obligaciones por cobrar en este ciclo. Las cuotas futuras están en el detalle de cada venta.'}</td></tr>}</tbody>
             <tfoot className="border-t border-jades-line bg-jades-subtle text-jades-ink"><tr>
               <th scope="row" colSpan={5} className="px-3 py-3 text-left text-xs font-semibold">{g.subtotal}</th>
               <td className="break-words px-3 py-3 text-xs font-bold tabular-nums">{m(sumar(g.datos))}</td>
@@ -522,7 +542,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-[14px]">
         {[
           { titulo: 'Total por cobrar', icono: Wallet, destacado: true, tono: 'bg-white/10 text-white', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalExigible'), m)), descripcion: periodoPreliminar ? 'Pendiente del próximo ciclo y anteriores' : 'Obligaciones pendientes del corte' },
-          { titulo: 'Total cobrado', icono: CircleCheck, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalPagadoListado'), m)), descripcion: periodoPreliminar ? 'Pagos registrados hasta hoy' : 'Pagos registrados en el corte' },
+          { titulo: 'Total cobrado', icono: CircleCheck, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalPagadoListado'), m)), descripcion: periodoPreliminar ? 'Aún no comienza el mes seleccionado' : 'Pagos realizados durante el mes' },
           { titulo: 'Total vencido', icono: AlertTriangle, destacado: false, tono: 'bg-jades-danger-bg text-jades-danger', importes: monedas.map(m => dinero(totalVencido(cortes, m), m)), descripcion: 'Deuda fuera de plazo' },
           { titulo: 'Clientes con deuda', icono: Users, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: [String(clientesConDeuda(cortes))], descripcion: cortes.reduce((s, c) => s + c.obligaciones.filter(o => o.totalPagar > 0).length, 0) + ' obligaciones por cobrar' },
         ].map(({ titulo, icono: Icono, destacado, tono, importes, descripcion }) => <div key={titulo} className={'flex min-w-0 flex-col gap-3 rounded-xl border p-4 ' + (destacado ? 'border-jades-primary bg-jades-navy text-white' : 'border-jades-line bg-white text-jades-ink')}>
@@ -539,7 +559,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
       {resultado.errorVentas && <p role="alert" className="text-sm text-red-700">No se pudieron consultar algunas fechas de compra. {resultado.errorVentas} <button className="font-semibold underline" onClick={() => setIntento(n => n + 1)}>Reintentar</button></p>}
       <div className="overflow-hidden rounded-xl border border-jades-line bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 pt-5">
-          <div><h3 className="text-base font-bold text-jades-ink">Resumen de cobranza por cliente</h3><p className="mt-1 text-xs text-jades-muted">Incluye las obligaciones del ciclo, pendientes anteriores y pagos del listado.</p></div>
+          <div><h3 className="text-base font-bold text-jades-ink">Resumen de cobranza por cliente</h3><p className="mt-1 text-xs text-jades-muted">Incluye las obligaciones del ciclo, pendientes anteriores y cobros realizados durante el mes.</p></div>
           <button type="button" title="Exportar el corte completo del mes y moneda seleccionados" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-jades-primary px-4 text-sm font-semibold text-white transition hover:bg-jades-hover disabled:opacity-50" disabled={!filas.length && !cortes.some(c => c.compras.length)} onClick={() => descargarInforme(ciclo, dia, cortes, filas, moneda)}><Download aria-hidden="true" className="size-4"/> Exportar a Excel</button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-y border-jades-line px-5 py-4">
@@ -550,7 +570,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] table-fixed text-left text-[13px]">
             <colgroup>{[28, 20, 16, 16, 15, 5].map((w, i) => <col key={i} style={{ width: w + '%' }}/>)}</colgroup>
-            <thead className="border-b border-jades-line bg-jades-subtle text-[10px] font-bold uppercase tracking-wider text-jades-muted"><tr>{['Cliente', 'Corte del periodo', 'Por cobrar', 'Cobrado', 'Vencido', ''].map((label, i) => <th key={i} scope="col" className="px-4 py-3">{label || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
+            <thead className="border-b border-jades-line bg-jades-subtle text-[10px] font-bold uppercase tracking-wider text-jades-muted"><tr>{['Cliente', 'Corte del periodo', 'Por cobrar', 'Cobrado en el mes', 'Vencido', ''].map((label, i) => <th key={i} scope="col" className="px-4 py-3">{label || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
             <tbody className="divide-y divide-jades-line">
               {filtradas.slice((paginaActual - 1) * 10, paginaActual * 10).map(corte => <tr key={corte.idCliente + '-' + corte.moneda} className="transition hover:bg-jades-subtle">
                 <td className="break-words px-4 py-4"><strong className="block text-jades-ink">{corte.nombreCliente}</strong><p className="mt-1 text-xs text-jades-muted">DNI {corte.documentoCliente} · {corte.moneda}</p></td>

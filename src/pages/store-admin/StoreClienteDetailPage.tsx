@@ -1,3 +1,4 @@
+import { TasasHistoricas } from '../../components/store-admin/TasasHistoricas';
 import { Paginacion } from '../../components/shared/Paginacion';
 import { DetalleCorteModal, type CorteItemData } from '../../components/store-admin/DetalleCorteModal';
 import { historialDeCuenta } from '../../features/cobranzas/cuentas';
@@ -327,12 +328,12 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
                             <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-jades-primary">{compra.modalidadPago === 'MENSUAL' ? 'Ver cronograma original del financiamiento' : 'Ver condiciones originales del pago'}</summary>
                             <div className="space-y-3 border-t border-jades-line p-4">
                               <p className="text-xs text-jades-muted">Datos pactados al registrar la venta, sin considerar los pagos ni la mora posterior.</p>
-                              {plan?.idVenta === compra.idVenta ? <CronogramaCredito plan={plan} definitivo/> :
-                                pagoUnico?.idVenta === compra.idVenta ? <dl className="grid gap-3 rounded-xl border border-jades-line bg-white p-4 text-sm sm:grid-cols-3" aria-label="Condiciones históricas de pago único">
+                              {plan?.idVenta === compra.idVenta ? <><TasasHistoricas plan={plan}/><CronogramaCredito plan={plan} definitivo/></> :
+                                pagoUnico?.idVenta === compra.idVenta ? <><TasasHistoricas unico={pagoUnico}/><dl className="grid gap-3 rounded-xl border border-jades-line bg-white p-4 text-sm sm:grid-cols-3" aria-label="Condiciones históricas de pago único">
                                   <Dato etiqueta="Fecha de corte">{fecha(pagoUnico.fechaCorteAsignada)} {horaCorta(pagoUnico.fechaCorteAsignada?.split('T')[1])}</Dato>
                                   <Dato etiqueta="Fecha de pago pactada">{fecha(pagoUnico.fechaPago)}</Dato>
                                   <Dato etiqueta="Tasa efectiva del periodo">{pagoUnico.tasaEfectivaPeriodo == null ? '—' : porcentajeTasa(pagoUnico.tasaEfectivaPeriodo)}</Dato>
-                                </dl> : errorPlan
+                                </dl></> : errorPlan
                                 ? <p role="alert" className="text-sm text-red-700">{errorPlan} <button type="button" className="underline" onClick={() => { setErrorPlan(''); setIntentoPlan(n => n + 1); }}>Reintentar</button></p>
                                 : <p role="status" className="text-sm text-jades-muted">Consultando condiciones históricas…</p>}
                             </div>

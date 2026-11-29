@@ -89,6 +89,8 @@ export function historialDeCuenta(cuenta: CuentaCorrienteResponse) {
     const compra = compras.get(pago.idVenta);
     return {
       id: String(pago.idPago),
+      idVenta: pago.idVenta,
+      modalidadPago: compra?.modalidadPago,
       cliente: cuenta.nombreCliente,
       obligacion: identificarObligacion(compra?.modalidadPago, pago.numeroCuota, compra?.codigoCredito ?? `Venta #${pago.idVenta}`),
       fechaCorte: null,

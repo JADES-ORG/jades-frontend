@@ -22,7 +22,20 @@ export interface CuotaCronograma {
   totalPagado: number | null;
 }
 
+export interface TasasPactadasResponse {
+  tipo: string | null;
+  valor: number | null;
+  periodo: string | null;
+  capitalizacion: string | null;
+  tipoMora: string | null;
+  valorMora: number | null;
+  periodoMora: string | null;
+  capitalizacionMora: string | null;
+  tasaMoraDiaria: number | null;
+}
+
 export interface CronogramaResponse {
+  tasasPactadas?: TasasPactadasResponse | null;
   idCredito: number | null;
   codigoCredito: string | null;
   idVenta: number | null;
@@ -95,6 +108,7 @@ export interface ListadoCorteResponse {
 
 /** HU-11: obligación de pago único ya registrada. */
 export interface PagoUnicoResponse {
+  tasasPactadas?: TasasPactadasResponse | null;
   idVenta: number;
   idCredito: number;
   idCuota: number;
