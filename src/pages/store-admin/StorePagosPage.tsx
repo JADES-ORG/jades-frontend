@@ -31,10 +31,9 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
 }) => {
   const { cuentas, cargando, error, recargar } = useCuentasTienda(idTienda, revision);
   const [searchTerm, setSearchTerm] = useState('');
-  const [estadoFilter, setEstadoFilter] = useState('TODOS');
+  const [estadoFilter, setEstadoFilter] = useState<'TODOS' | 'Pendiente' | 'En mora' | 'Por vencer' | 'PAGADOS'>('TODOS');
   const [seleccionada, setSeleccionada] = useState<ObligacionCobro | null>(null);
   const [moneda, setMoneda] = useState<Moneda>('PEN');
-  const [vista, setVista] = useState<'pendientes' | 'programadas' | 'historial'>('pendientes');
   const [detalle, setDetalle] = useState<CorteItemData | null>(null);
   const [confirmacion, setConfirmacion] = useState<{ operacion: PagoResponse | LiquidacionResponse; medio: string; idCliente: number; referencia: string } | null>(null);
   const [credito, setCredito] = useState<CreditoDisponibleResponse | null>(null);
@@ -51,9 +50,9 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const pagos = cargando || error ? [] : obligacionesPendientes(cuentas).filter(pago => pago.moneda === moneda);
   const hoy = hoyLima();
   const indicadores = [
-    { titulo: 'Exigible hoy', icono: Clock, filas: pagos.filter(p => p.estado === 'Pendiente' && p.fechaVencimiento === hoy) },
-    { titulo: 'En mora', icono: AlertTriangle, filas: pagos.filter(p => p.estado === 'En mora') },
-    { titulo: 'Próximos 7 días', icono: Calendar, filas: pagos.filter(p => p.estado === 'Por vencer' && proximosSieteDias(p.fechaVencimiento, hoy)) },
+    { titulo: 'Vence hoy', icono: Clock, tono: 'bg-jades-warning-bg text-jades-warning', filas: pagos.filter(p => p.estado === 'Pendiente' && p.fechaVencimiento === hoy) },
+    { titulo: 'En mora', icono: AlertTriangle, tono: 'bg-jades-danger-bg text-jades-danger', filas: pagos.filter(p => p.estado === 'En mora') },
+    { titulo: 'Próximos 7 días', icono: Calendar, tono: 'bg-jades-soft text-jades-primary', filas: pagos.filter(p => p.estado === 'Por vencer' && proximosSieteDias(p.fechaVencimiento, hoy)) },
   ];
 
   const filteredPagos = pagos.filter((item) => {
@@ -62,14 +61,13 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
       item.cliente.toLowerCase().includes(term) ||
       item.obligacion.toLowerCase().includes(term);
 
-    const pertenece = vista === 'programadas' ? item.programada : !item.programada;
-    return pertenece && matchSearch && (estadoFilter === 'TODOS' || item.estado === estadoFilter);
+    return matchSearch && (estadoFilter === 'TODOS' || item.estado === estadoFilter);
   });
 
   const historial = cuentas.flatMap(historialDeCuenta)
     .filter(pago => pago.moneda === moneda && `${pago.cliente} ${pago.obligacion}`.toLowerCase().includes(searchTerm.trim().toLowerCase()))
     .sort((a, b) => b.fechaPagoEfectivo.localeCompare(a.fechaPagoEfectivo));
-  const esHistorial = vista === 'historial';
+  const esHistorial = estadoFilter === 'PAGADOS';
   const total = esHistorial ? historial.length : filteredPagos.length;
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(total / 10)));
   const visibles = filteredPagos.slice((paginaActual - 1) * 10, paginaActual * 10);
@@ -82,7 +80,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
           Pagos
         </h2>
         <p className="text-xs text-jades-muted mt-1">
-          Obligaciones exigibles y próximas de tus clientes.
+          Consulta las obligaciones por cobrar y los pagos registrados de tus clientes.
         </p>
       </div>
 
@@ -90,58 +88,56 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
       {cargando && <p role="status" className="text-sm text-jades-muted">Cargando obligaciones…</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error} <button onClick={recargar} className="font-semibold underline">Reintentar</button></p>}
       {!cargando && !error && <div className="grid gap-[14px] md:grid-cols-3">
-        {indicadores.map(({ titulo, icono: Icono, filas }) => (
-          <div key={titulo} className="rounded-xl border border-jades-line bg-white p-5 flex items-center justify-between">
-            <div>
+        {indicadores.map(({ titulo, icono: Icono, tono, filas }) => (
+          <div key={titulo} className="flex items-start gap-4 rounded-xl border border-jades-line bg-white p-5">
+            <span className={"grid size-11 shrink-0 place-items-center rounded-xl " + tono}><Icono aria-hidden="true" className="size-5"/></span>
+            <div className="min-w-0">
               <p className="text-sm text-jades-muted">{titulo}</p>
-              <p className="text-2xl font-bold text-jades-ink">{dinero(filas.reduce((suma, fila) => suma + fila.importePendiente, 0), moneda)}</p>
-              <p className="text-sm text-jades-muted">{filas.length} obligaciones</p>
+              <p className="break-words text-2xl font-bold tabular-nums text-jades-ink">{dinero(filas.reduce((suma, fila) => suma + fila.importePendiente, 0), moneda)}</p>
+              <p className="mt-1 text-xs text-jades-muted">{filas.length} {filas.length === 1 ? 'obligación' : 'obligaciones'}</p>
             </div>
-            <Icono aria-hidden="true" className="size-5 text-jades-primary" />
           </div>
         ))}
       </div>}
 
       {/* Contenedor de Tabla con Buscador y Filtro */}
       <div className="bg-white rounded-[13px] border border-jades-line overflow-hidden">
-        <div className="flex flex-wrap justify-between gap-3 border-b border-jades-line p-4">
-          <div className="flex flex-wrap gap-2" aria-label="Vista de pagos">
-            {([['pendientes', 'Obligaciones pendientes'], ['programadas', 'Obligaciones programadas'], ['historial', 'Historial de pagos']] as const).map(([valor, etiqueta]) => (
-              <button key={valor} type="button" aria-pressed={vista === valor} className="min-h-11 rounded-lg border border-jades-line px-3 text-sm aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50" onClick={() => { setVista(valor); setEstadoFilter('TODOS'); setPagina(1); }}>{etiqueta}</button>
-            ))}
-          </div>
-          <select aria-label="Moneda" value={moneda} className="min-h-11 rounded-lg border border-jades-line bg-white px-3 text-sm" onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
-            <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
-          </select>
-        </div>
-        {/* Buscador y Dropdown */}
-        <div className="p-4 sm:p-5 border-b border-jades-line flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-jades-line p-4 sm:p-5">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-jades-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted" aria-hidden="true"/>
             <input
               type="text"
               placeholder="Buscar cliente u obligación"
               value={searchTerm}
               aria-label="Buscar cliente u obligación"
-              onChange={(e) => { setSearchTerm(e.target.value); setPagina(1); }}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-jades-line rounded-xl min-h-11 text-sm text-slate-700 placeholder-jades-muted focus:outline-none focus:border-jades-primary"
+              onChange={e => { setSearchTerm(e.target.value); setPagina(1); }}
+              className="min-h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"
             />
           </div>
-
-          {!esHistorial && <div className="relative w-full sm:w-auto">
-            <select
-              value={estadoFilter}
-              aria-label="Estado de la obligación"
-              onChange={(e) => { setEstadoFilter(e.target.value); setPagina(1); }}
-              className="w-full sm:w-48 appearance-none px-3.5 py-2 pr-9 bg-white border border-jades-line rounded-xl min-h-11 text-sm text-slate-700 font-medium focus:outline-none focus:border-jades-primary cursor-pointer"
-            >
-              <option value="TODOS">Todos</option>
-              <option value="Pendiente">Pendiente</option>
-              <option value="En mora">En mora</option>
-              <option value="Por vencer">Por vencer</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>}
+          <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
+              <select aria-label="Moneda" value={moneda} className="min-h-11 w-full appearance-none rounded-lg border border-jades-line bg-white px-3.5 pr-9 text-sm text-jades-ink sm:w-36" onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
+                <option value="PEN">Soles (PEN)</option>
+                <option value="USD">Dólares (USD)</option>
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+            </div>
+            <div className="relative min-w-0 flex-1 sm:flex-none">
+              <select
+                value={estadoFilter}
+                aria-label="Estado de pago"
+                onChange={e => { setEstadoFilter(e.target.value as typeof estadoFilter); setPagina(1); }}
+                className="min-h-11 w-full appearance-none rounded-lg border border-jades-line bg-white px-3.5 pr-9 text-sm font-medium text-jades-ink focus:outline-none focus:border-jades-primary sm:w-52"
+              >
+                <option value="TODOS">Todas por cobrar</option>
+                <option value="Pendiente">Vence hoy</option>
+                <option value="En mora">En mora</option>
+                <option value="Por vencer">Por vencer</option>
+                <option value="PAGADOS">Pagados (historial)</option>
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+            </div>
+          </div>
         </div>
 
         {/* Tabla */}
@@ -204,7 +200,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
 
                   {/* Estado */}
                   <td className="py-4 px-4">
-                    <EstadoBadge estado={item.estado} />
+                    <EstadoBadge estado={item.estado === 'Pendiente' ? 'Vence hoy' : item.estado} tono={item.estado === 'Pendiente' ? 'ambar' : undefined} />
                   </td>
 
                   {/* Botón Registrar */}
@@ -215,7 +211,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
                       className="min-h-11 whitespace-nowrap px-4 border border-jades-line rounded-lg text-sm font-semibold hover:bg-jades-subtle"
                     >
                       Gestionar pago
-                    </button> : <span className="text-jades-muted">{item.inicioCobro > hoy.slice(0, 7) ? 'Disponible desde ' + item.inicioCobro : 'Cancela primero la cuota pendiente más antigua'}</span>}
+                    </button> : <span className="text-jades-muted">{item.inicioCobro > hoy.slice(0, 7) ? 'Disponible desde ' + fecha(item.inicioCobro + '-01').split(' ').slice(1).join(' ') : 'Paga primero la cuota pendiente más antigua'}</span>}
                   </td>
                 </tr>
               ))}
