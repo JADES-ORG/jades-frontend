@@ -2,6 +2,7 @@ import { dinero, fecha } from '../../features/client-portal/model';
 import type { Moneda } from '../../types/finanzas';
 import type { DetalleVentaResponse } from '../../types/ventas';
 import { cuerpoModal, ModalShell } from './ModalShell';
+import { EstadoBadge } from './EstadoBadge';
 
 export interface CorteItemData {
   id: string;
@@ -23,33 +24,90 @@ export interface CorteItemData {
   detalles: DetalleVentaResponse[];
 }
 
+function horaDetalle(valor?: string | null): string {
+  const hora = valor?.split('T')[1];
+  return hora ? hora.slice(0, 5) + ' h' : '—';
+}
+
+function fechaConHora(valor?: string | null): string {
+  return valor?.includes('T') ? fecha(valor) + ' · ' + horaDetalle(valor) : fecha(valor);
+}
+
+function nombreMedio(valor?: string): string {
+  if (!valor) return '—';
+  const nombre = valor.toLowerCase().replaceAll('_', ' ');
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
+}
+
 export function DetalleCorteModal({ corte, onClose, titulo = 'Detalle del corte' }: { corte: CorteItemData; onClose: () => void; titulo?: string }) {
-  return <ModalShell titulo={titulo} ancho="detalle" descripcion={`${corte.cliente} · ${corte.obligacion}`} onClose={onClose}>
+  const pagado = corte.estado === 'Pagado';
+  const etiquetaTotal = pagado ? 'Total pagado' : 'Total a pagar';
+  const importeProductos = corte.detalles.reduce((total, detalle) => total + detalle.subtotal, 0);
+  const datos = [
+    ['Fecha de compra', fecha(corte.fechaCompra)],
+    ['Fecha pactada', fecha(corte.fechaPago)],
+    ...(corte.fechaCorte ? [['Fecha de corte', fechaConHora(corte.fechaCorte)]] : []),
+    ...(pagado ? [
+      ['Fecha de pago', fecha(corte.fechaPagoEfectivo)],
+      ['Hora de pago', horaDetalle(corte.fechaPagoEfectivo)],
+      ['Medio de pago', nombreMedio(corte.medioPago)],
+    ] : []),
+    ['Días de atraso', corte.diasAtraso == null ? '—' : corte.diasAtraso + (corte.diasAtraso === 1 ? ' día' : ' días')],
+  ];
+  return <ModalShell titulo={titulo} ancho="amplio" descripcion={corte.cliente + ' · ' + corte.obligacion} onClose={onClose}>
     <div className={cuerpoModal}>
-      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
-        {[
-          ['Fecha de compra', fecha(corte.fechaCompra)],
-          ['Corte', corte.fechaCorte ? corte.fechaCorte.replace('T', ' ') : '—'],
-          ['Pago pactado', fecha(corte.fechaPago)],
-          ['Pago efectivo', corte.fechaPagoEfectivo ? [fecha(corte.fechaPagoEfectivo), corte.fechaPagoEfectivo.split('T')[1]].filter(Boolean).join(' · ') : '—'],
-          ['Días de mora', corte.diasAtraso ?? '—'],
-          ['Medio', corte.medioPago ?? '—'],
-          ['Estado', corte.estado],
-          ['Capital', dinero(corte.capital, corte.moneda)],
-          ['Interés compensatorio', dinero(corte.interesCompensatorio, corte.moneda)],
-          ['Mora', dinero(corte.mora, corte.moneda)],
-          ['Total', dinero(corte.totalPagar, corte.moneda)],
-        ].map(([label, valor]) => <div key={label}>
-          <dt className="text-slate-500">{label}</dt><dd className="font-semibold text-slate-900">{valor}</dd>
-        </div>)}
-      </dl>
-      <section className="rounded-xl border border-slate-200 p-4">
-        <h4 className="font-semibold">Productos y servicios</h4>
-        {corte.detalles.length ? <ul className="mt-2 divide-y divide-slate-100 text-sm">
-          {corte.detalles.map(detalle => <li className="flex justify-between gap-3 py-2" key={detalle.idProducto}>
-            <span>{detalle.cantidad} × {detalle.nombreProducto}</span><span>{dinero(detalle.subtotal, corte.moneda)}</span>
-          </li>)}
-        </ul> : <p className="mt-2 text-sm text-slate-500">Sin detalle disponible.</p>}
+      <div className={'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 sm:p-5 ' + (pagado ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-jades-subtle')}>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-jades-muted">{etiquetaTotal}</p>
+          <p className={'mt-1 break-words text-3xl font-bold tabular-nums ' + (pagado ? 'text-jades-primary' : 'text-jades-ink')}>{dinero(corte.totalPagar, corte.moneda)}</p>
+        </div>
+        <EstadoBadge estado={corte.estado}/>
+      </div>
+      <section className="space-y-3">
+        <h4 className="text-sm font-bold text-jades-ink">{pagado ? 'Información del pago' : 'Información de la obligación'}</h4>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl border border-jades-line p-4 text-sm sm:grid-cols-3">
+          {datos.map(([etiqueta, valor]) => <div key={etiqueta} className="min-w-0">
+            <dt className="text-xs text-jades-muted">{etiqueta}</dt>
+            <dd className="mt-1 break-words font-semibold text-jades-ink">{valor}</dd>
+          </div>)}
+        </dl>
+      </section>
+      <section className="space-y-3">
+        <h4 className="text-sm font-bold text-jades-ink">{pagado ? 'Desglose del pago' : 'Desglose del importe'}</h4>
+        <dl className="divide-y divide-jades-line rounded-xl border border-jades-line px-4 text-sm">
+          {[
+            ['Capital', corte.capital],
+            ['Interés por financiamiento', corte.interesCompensatorio],
+            ['Interés por mora', corte.mora],
+          ].map(([etiqueta, valor]) => <div key={etiqueta} className="flex items-center justify-between gap-3 py-3">
+            <dt className="text-jades-muted">{etiqueta}</dt>
+            <dd className="shrink-0 font-semibold tabular-nums text-jades-ink">{dinero(Number(valor), corte.moneda)}</dd>
+          </div>)}
+          <div className="flex items-center justify-between gap-3 py-3">
+            <dt className="font-bold text-jades-ink">{etiquetaTotal}</dt>
+            <dd className="shrink-0 text-base font-bold tabular-nums text-jades-primary">{dinero(corte.totalPagar, corte.moneda)}</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="space-y-3">
+        <div>
+          <h4 className="text-sm font-bold text-jades-ink">Productos y servicios de la compra</h4>
+          <p className="mt-1 text-xs text-jades-muted">Importes de la venta original, no del pago individual.</p>
+        </div>
+        <div className="rounded-xl border border-jades-line px-4 text-sm">
+          {corte.detalles.length ? <>
+            <ul className="divide-y divide-jades-line">
+              {corte.detalles.map(detalle => <li className="flex items-center justify-between gap-3 py-3" key={detalle.idProducto}>
+                <span className="min-w-0 break-words text-jades-ink">{detalle.cantidad} × {detalle.nombreProducto}</span>
+                <span className="shrink-0 tabular-nums text-jades-ink">{dinero(detalle.subtotal, corte.moneda)}</span>
+              </li>)}
+            </ul>
+            <div className="flex items-center justify-between gap-3 border-t border-jades-line py-3">
+              <span className="font-semibold text-jades-ink">Monto de la compra</span>
+              <strong className="shrink-0 tabular-nums text-jades-ink">{dinero(importeProductos, corte.moneda)}</strong>
+            </div>
+          </> : <p className="py-4 text-xs text-jades-muted">Sin detalle de productos disponible.</p>}
+        </div>
       </section>
     </div>
   </ModalShell>;
