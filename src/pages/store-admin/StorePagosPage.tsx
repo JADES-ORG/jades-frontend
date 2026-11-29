@@ -1,3 +1,4 @@
+import { coincideBusqueda, normalizarBusqueda } from '../../features/busqueda';
 import { Paginacion } from '../../components/shared/Paginacion';
 import { useState, type FC } from 'react';
 import { CalendarioMes, DesplegableFiltro, mesesFiltro, OpcionFiltro, SelectorFiltro } from '../../components/shared/SelectorFiltro';
@@ -152,7 +153,7 @@ export const StorePagosPage: FC<StorePagosPageProps> = ({
 
   const historial = cargando || error ? [] : cuentas.flatMap(historialDeCuenta);
   const rangoInvalido = periodo === 'RANGO' && !!desde && !!hasta && desde > hasta;
-  const termino = searchTerm.trim().toLocaleLowerCase('es-PE');
+  const termino = normalizarBusqueda(searchTerm);
   const filasPendientes: FilaPago[] = todasObligaciones.map(dato => ({
     tipo: 'pendiente', dato, fechaReferencia: dato.fechaVencimiento, total: dato.importePendiente, clave: 'cuota-' + dato.idCuota,
   }));
@@ -164,7 +165,7 @@ export const StorePagosPage: FC<StorePagosPageProps> = ({
       ? estadoFilter === 'PAGADOS'
       : estadoFilter === (fila.dato.estado === 'En mora' ? 'MORA' : 'PENDIENTES'));
     return coincideEstado && !rangoInvalido
-      && (fila.dato.cliente + ' ' + fila.dato.obligacion).toLocaleLowerCase('es-PE').includes(termino)
+      && coincideBusqueda(termino, fila.dato.cliente, fila.dato.obligacion)
       && coincidePeriodo(fila.fechaReferencia, periodo, hoy, mes, anio, desde, hasta);
   });
   const otraMoneda: Moneda = moneda === 'PEN' ? 'USD' : 'PEN';

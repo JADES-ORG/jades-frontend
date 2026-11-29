@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { Paginacion } from '../../components/shared/Paginacion';
 import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
@@ -36,7 +37,7 @@ export const TiendasListPage: React.FC<TiendasListPageProps> = ({
     const matchesSearch =
       [t.nombreTienda, t.documentoTienda, t.razonSocial, t.giroDeNegocio, t.direccion, String(t.idTienda),
         ...t.administradores.flatMap(a => [a.nombreUsuario, a.correoUsuario])]
-        .some(valor => valor.toLowerCase().includes(busqueda.trim().toLowerCase()));
+        .some(valor => coincideBusqueda(busqueda, valor));
     const matchesEstado = estadoFilter === 'TODOS' || t.estadoTienda === (estadoFilter === 'Activo' ? 'ACTIVO' : 'INACTIVO');
     return matchesSearch && matchesEstado;
   });

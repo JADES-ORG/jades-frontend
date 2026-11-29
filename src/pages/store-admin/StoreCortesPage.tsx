@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro, SelectorMes } from '../../components/shared/SelectorFiltro';
 import { identificarObligacion } from '../../features/cobranzas/cuentas';
 import { Paginacion } from '../../components/shared/Paginacion';
@@ -98,10 +99,6 @@ function estadoCorte(corte: CorteResponse, ahora: string) {
 function etiquetaCorte(corte: CorteResponse) {
   const fechas = fechasCorte(corte);
   return fechas.length > 1 ? 'Varias fechas' : fechas.length ? fecha(fechas[0]) : '—';
-}
-
-function normalizar(valor: string) {
-  return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-PE');
 }
 
 function totalVencido(cortes: CorteResponse[], moneda: string) {
@@ -452,8 +449,11 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
 
   const cortes = (resultado?.datos ?? []).filter(corte => !moneda || corte.moneda === moneda);
   const filas = filasDelCorte(cortes, dia, resultado?.ventas ?? []);
-  const termino = normalizar(busqueda.trim());
-  const filtradas = cortes.filter(corte => tieneMovimientos(corte) && normalizar(corte.nombreCliente + ' ' + corte.documentoCliente).includes(termino))
+  const filtradas = cortes.filter(corte => tieneMovimientos(corte) && (
+    coincideBusqueda(busqueda, corte.nombreCliente, corte.documentoCliente)
+    || corte.compras.some(compra => coincideBusqueda(busqueda, compra.codigoCredito ?? 'Venta #' + compra.idVenta))
+    || filasDelCorte([corte], dia, resultado?.ventas ?? []).some(fila => coincideBusqueda(busqueda, fila.obligacion))
+  ))
     .sort((a, b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE') || a.idCliente - b.idCliente);
   const total = filtradas.length;
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(total / 10)));
@@ -497,7 +497,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
           <button type="button" title="Exportar el corte completo del mes y moneda seleccionados" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-jades-primary px-4 text-sm font-semibold text-white transition hover:bg-jades-hover disabled:opacity-50" disabled={!filas.length && !cortes.some(c => c.compras.length)} onClick={() => descargarInforme(ciclo, dia, cortes, filas, moneda)}><Download aria-hidden="true" className="size-4"/> Exportar a Excel</button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-y border-jades-line px-5 py-4">
-          <div className="relative w-full min-w-0 sm:max-w-[360px]"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar por nombre o DNI" placeholder="Buscar por nombre o DNI" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
+          <div className="relative w-full min-w-0 sm:max-w-[360px]"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar cliente, DNI u obligación" placeholder="Buscar cliente, DNI u obligación" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
 
           <div className="w-full sm:w-[220px]">          <SelectorFiltro nombre="Moneda" valor={moneda} opciones={[[ '', 'Todas las monedas'], ['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']]} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/></div>
         </div>

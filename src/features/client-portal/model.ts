@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../busqueda';
 import type { CompraCuentaCorriente, CuentaCorrienteResponse, ObligacionCuentaCorriente } from "../../types/finanzas";
 
 export const hoyLima = () =>
@@ -106,12 +107,5 @@ export function capitalPorMoneda(
   return [...map];
 }
 export function coincide(compra: CompraCuentaCorriente, busqueda: string): boolean {
-  const normalize = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  return normalize(
-    `${codigo(compra)} ${compra.idVenta} ${compra.modalidadPago} ${compra.fechaCompra}`,
-  ).includes(normalize(busqueda.trim()));
+  return coincideBusqueda(busqueda, codigo(compra), compra.idVenta, compra.modalidadPago, compra.modalidadPago === 'UNICO' ? 'Pago único' : compra.modalidadPago === 'MENSUAL' ? 'En cuotas' : '', compra.fechaCompra);
 }

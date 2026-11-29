@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { AyudaCampo } from '../../components/shared/AyudaCampo';
 import { CronogramaCredito } from '../../components/store-admin/CronogramaCredito';
 import { fecha, porcentaje } from '../../features/client-portal/model';
@@ -400,10 +401,8 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
     <button className={principal} onClick={onCancel}>Volver a clientes</button>
   </div>;
 
-  const q = busquedaCliente.trim().toLocaleLowerCase('es-PE');
-  const encontrados = clientes.filter(c => c.dniCliente.includes(q) || c.nombreCliente.toLocaleLowerCase('es-PE').includes(q));
-  const qp = busquedaProducto.trim().toLocaleLowerCase('es-PE');
-  const catalogo = productos.filter(p => (moneda !== 'USD' || p.precioContadoUsd != null) && precioCredito(p) != null && p.nombreProducto.toLocaleLowerCase('es-PE').includes(qp));
+  const encontrados = clientes.filter(c => coincideBusqueda(busquedaCliente, c.nombreCliente, c.dniCliente));
+  const catalogo = productos.filter(p => (moneda !== 'USD' || p.precioContadoUsd != null) && precioCredito(p) != null && coincideBusqueda(busquedaProducto, p.nombreProducto, p.marca, p.proveedor));
   const aviso = (mensaje: string) => <div className="flex gap-2 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800"><Info className="w-4 h-4 shrink-0"/><span>{mensaje}</span></div>;
 
   return <div className="space-y-[18px]">

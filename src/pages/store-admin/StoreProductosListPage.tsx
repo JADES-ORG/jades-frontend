@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { Paginacion } from '../../components/shared/Paginacion';
 import React, { useEffect, useRef, useState } from 'react';
@@ -122,11 +123,7 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({ 
   const countInactivos = productos.filter((p) => p.estado === 'Inactivo').length;
 
   const filtered = productos.filter((p) => {
-    const term = searchTerm.toLowerCase();
-    const matchSearch =
-      p.nombre.toLowerCase().includes(term) ||
-      p.marca.toLowerCase().includes(term) ||
-      (p.proveedor && p.proveedor.toLowerCase().includes(term));
+    const matchSearch = coincideBusqueda(searchTerm, p.nombre, p.marca, p.proveedor);
     const matchTipo = tipoFilter === 'TODOS' || p.tipo === tipoFilter;
     return matchSearch && matchTipo && (estadoFiltro === 'TODOS' || p.estado === estadoFiltro);
   });

@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { useState } from "react";
 import { Paginacion } from "../../components/shared/Paginacion";
@@ -27,9 +28,14 @@ export function ClientPagosPage() {
     const c = cuenta.compras.find((c) => c.idVenta === idVenta);
     return c ? codigo(c) : `Venta #${idVenta}`;
   };
-  const coincide = (idVenta: number) => referencia(idVenta).toLowerCase().includes(busqueda.trim().toLowerCase());
-  const faltantes = pendientes(cuenta).filter(o => coincide(o.idVenta) && (estado === 'todos' || estadoObligacion(o) === estado));
-  const pagos = cuenta.pagos.filter(p => coincide(p.idVenta))
+  const coincide = (idVenta: number, numeroCuota: number, idPago?: number) => {
+    const compra = cuenta.compras.find(c => c.idVenta === idVenta);
+    const cuota = 'Cuota ' + String(numeroCuota).padStart(2, '0');
+    const modalidad = compra?.modalidadPago === 'UNICO' ? 'Pago único' : compra?.modalidadPago === 'MENSUAL' ? 'En cuotas' : '';
+    return coincideBusqueda(busqueda, cuota + ' · ' + referencia(idVenta), 'Cuota ' + numeroCuota, modalidad, referencia(idVenta), 'Venta #' + idVenta, idPago == null ? '' : 'Pago #' + idPago);
+  };
+  const faltantes = pendientes(cuenta).filter(o => coincide(o.idVenta, o.numeroCuota) && (estado === 'todos' || estadoObligacion(o) === estado));
+  const pagos = cuenta.pagos.filter(p => coincide(p.idVenta, p.numeroCuota, p.idPago))
     .sort((a, b) => b.fechaPago.localeCompare(a.fechaPago) || b.idPago - a.idPago);
   const paginaActiva = Math.min(paginaPendientes, Math.max(1, Math.ceil(faltantes.length / 10)));
   const paginaHistorial = Math.min(paginaPagos, Math.max(1, Math.ceil(pagos.length / 10)));
@@ -42,7 +48,7 @@ export function ClientPagosPage() {
         </p>
       </div>
       <div className="client-filters client-panel">
-        <label className="client-search"><input aria-label="Buscar obligación" placeholder="Buscar por crédito o venta" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaPendientes(1); setPaginaPagos(1); }} /></label>
+        <label className="client-search"><input aria-label="Buscar obligación" placeholder="Buscar crédito, venta o cuota" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaPendientes(1); setPaginaPagos(1); }} /></label>
         <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la obligación" valor={estado} opciones={[["todos", "Todas las obligaciones"], ["En mora", "En mora"], ["Vence hoy", "Vence hoy"], ["Programada", "Programada"], ["Próxima", "Próxima"]]} onCambiar={valor => { setEstado(valor); setPaginaPendientes(1); }}/></div>
       </div>
       <Aviso pagos>

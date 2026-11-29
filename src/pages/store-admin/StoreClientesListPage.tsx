@@ -1,3 +1,4 @@
+import { coincideBusqueda } from '../../features/busqueda';
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import React, { useEffect, useState } from 'react';
 import { Search, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown, Users, UserCheck, UserMinus, Wallet } from 'lucide-react';
@@ -30,9 +31,6 @@ interface StoreClientesListPageProps {
     onNewClient: () => void;
     soloConsulta?: boolean;
 }
-
-const normalizar = (texto: string) =>
-    texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es-PE');
 
 export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                                                                                 idTienda,
@@ -102,9 +100,8 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
         setRecarga(n => n + 1);
     };
 
-    const termino = normalizar(busqueda.trim());
     const filtrados = clientes.filter((c) => {
-        const coincide = !termino || normalizar(c.nombreCliente).includes(termino) || c.dniCliente.includes(termino);
+        const coincide = coincideBusqueda(busqueda, c.nombreCliente, c.dniCliente);
         if (!coincide) return false;
         if (filtro === 'ACTIVOS') return c.estadoCliente === 'ACTIVO';
         if (filtro === 'INACTIVOS') return c.estadoCliente === 'INACTIVO';
