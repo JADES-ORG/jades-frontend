@@ -1,5 +1,5 @@
 import { Paginacion } from '../../components/shared/Paginacion';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Clock,
   AlertTriangle,
@@ -46,37 +46,20 @@ function coincidePeriodo(dia: string, periodo: PeriodoFiltro, hoy: string, mes: 
   }
 }
 
-interface SelectorPeriodoProps {
-  periodo: PeriodoFiltro;
-  mes: string;
-  anio: string;
-  desde: string;
-  hasta: string;
-  onCambiar: (periodo: PeriodoFiltro, mes?: string, anio?: string, desde?: string, hasta?: string) => void;
+interface DesplegableFiltroProps {
+  nombre: string;
+  etiqueta: string;
+  activo: boolean;
+  calendario?: boolean;
+  alAbrir?: () => void;
+  children: (cerrar: () => void) => React.ReactNode;
 }
 
-const opcionesPeriodo = [
-  ['TODAS', 'Todas las fechas'],
-  ['HOY', 'Hoy'],
-  ['PROXIMOS', 'Próximos 7 días'],
-  ['MES', 'Seleccionar mes'],
-  ['RANGO', 'Rango personalizado'],
-] as const;
-
-function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: SelectorPeriodoProps) {
+function DesplegableFiltro({ nombre, etiqueta, activo, calendario = false, alAbrir, children }: DesplegableFiltroProps) {
   const [abierto, setAbierto] = useState(false);
-  const [modo, setModo] = useState<'MES' | 'RANGO' | null>(null);
-  const [anioConsulta, setAnioConsulta] = useState(Number(anio));
-  const [inicio, setInicio] = useState(desde);
-  const [fin, setFin] = useState(hasta);
   const contenedor = useRef<HTMLDivElement>(null);
   const disparador = useRef<HTMLButtonElement>(null);
-  const rangoIncorrecto = !!inicio && !!fin && inicio > fin;
-  const fechaBreve = (valor: string) => valor.split('-').reverse().join('/');
-  const etiqueta = periodo === 'MES' ? meses[Number(mes) - 1] + ' de ' + anio
-    : periodo === 'RANGO' ? desde && hasta ? fechaBreve(desde) + ' – ' + fechaBreve(hasta)
-      : desde ? 'Desde ' + fechaBreve(desde) : hasta ? 'Hasta ' + fechaBreve(hasta) : 'Rango personalizado'
-      : opcionesPeriodo.find(([valor]) => valor === periodo)?.[1] ?? 'Todas las fechas';
+  const panelId = useId();
 
   useEffect(() => {
     if (!abierto) return;
@@ -103,40 +86,86 @@ function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: Select
     disparador.current?.focus();
   }
 
-  function abrir() {
-    if (abierto) {
-      setAbierto(false);
-      return;
-    }
+  function alternar() {
+    if (!abierto) alAbrir?.();
+    setAbierto(!abierto);
+  }
+
+  return <div ref={contenedor} className="relative min-w-0" onBlur={e => { if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setAbierto(false); }}>
+    <button ref={disparador} type="button" aria-label={nombre + ': ' + etiqueta} aria-expanded={abierto} aria-controls={abierto ? panelId : undefined} title={etiqueta} onClick={alternar} className={'flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm text-jades-ink transition hover:border-jades-primary ' + (abierto || activo ? 'border-jades-primary' : 'border-jades-line')}>
+      {calendario && <Calendar aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
+      <span className="min-w-0 flex-1 truncate">{etiqueta}</span>
+      <ChevronDown aria-hidden="true" className={'size-4 shrink-0 text-jades-muted transition-transform ' + (abierto ? 'rotate-180' : '')}/>
+    </button>
+    {abierto && <div id={panelId} role="group" aria-label={'Elegir ' + nombre.toLowerCase()} className={'absolute top-full z-40 mt-2 rounded-xl border border-jades-line bg-white p-2 shadow-lg ' + (calendario ? 'right-0 w-[min(320px,calc(100vw_-_48px))]' : 'left-0 w-full min-w-[160px]')}>
+      {children(cerrar)}
+    </div>}
+  </div>;
+}
+
+function OpcionFiltro({ etiqueta, activo, submenu = false, onClick }: { etiqueta: string; activo: boolean; submenu?: boolean; onClick: () => void }) {
+  return <button type="button" aria-pressed={activo} onClick={onClick} className={'flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ' + (activo ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>
+    {etiqueta}{activo ? <Check aria-hidden="true" className="size-4 shrink-0"/> : submenu && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
+  </button>;
+}
+
+function SelectorFiltro<T extends string>({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: T; opciones: readonly (readonly [T, string])[]; onCambiar: (valor: T) => void }) {
+  const etiqueta = opciones.find(([opcion]) => opcion === valor)?.[1] ?? nombre;
+  return <DesplegableFiltro nombre={nombre} etiqueta={etiqueta} activo={valor !== opciones[0]?.[0]}>
+    {cerrar => <div className="space-y-0.5">
+      {opciones.map(([opcion, texto]) => <OpcionFiltro key={opcion} etiqueta={texto} activo={valor === opcion} onClick={() => { onCambiar(opcion); cerrar(); }}/>)}
+    </div>}
+  </DesplegableFiltro>;
+}
+
+const opcionesMoneda = [['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']] as const;
+const opcionesEstado = [['TODOS', 'Todos los estados'], ['PENDIENTES', 'Pendientes'], ['MORA', 'En mora'], ['PAGADOS', 'Pagados']] as const;
+
+interface SelectorPeriodoProps {
+  periodo: PeriodoFiltro;
+  mes: string;
+  anio: string;
+  desde: string;
+  hasta: string;
+  onCambiar: (periodo: PeriodoFiltro, mes?: string, anio?: string, desde?: string, hasta?: string) => void;
+}
+
+const opcionesPeriodo = [
+  ['TODAS', 'Todas las fechas'],
+  ['HOY', 'Hoy'],
+  ['PROXIMOS', 'Próximos 7 días'],
+  ['MES', 'Seleccionar mes'],
+  ['RANGO', 'Rango personalizado'],
+] as const;
+
+function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: SelectorPeriodoProps) {
+  const [modo, setModo] = useState<'MES' | 'RANGO' | null>(null);
+  const [anioConsulta, setAnioConsulta] = useState(Number(anio));
+  const [inicio, setInicio] = useState(desde);
+  const [fin, setFin] = useState(hasta);
+  const rangoIncorrecto = !!inicio && !!fin && inicio > fin;
+  const fechaBreve = (valor: string) => valor.split('-').reverse().join('/');
+  const etiqueta = periodo === 'MES' ? meses[Number(mes) - 1] + ' de ' + anio
+    : periodo === 'RANGO' ? desde && hasta ? fechaBreve(desde) + ' – ' + fechaBreve(hasta)
+      : desde ? 'Desde ' + fechaBreve(desde) : hasta ? 'Hasta ' + fechaBreve(hasta) : 'Rango personalizado'
+      : opcionesPeriodo.find(([valor]) => valor === periodo)?.[1] ?? 'Todas las fechas';
+
+  function preparar() {
     setModo(periodo === 'MES' || periodo === 'RANGO' ? periodo : null);
     setAnioConsulta(Number(anio));
     setInicio(desde);
     setFin(hasta);
-    setAbierto(true);
   }
 
-  function elegir(valor: PeriodoFiltro) {
-    if (valor === 'MES' || valor === 'RANGO') {
-      setModo(valor);
-    } else {
-      onCambiar(valor);
-      cerrar();
-    }
-  }
-
-  return <div ref={contenedor} className="relative min-w-0" onBlur={e => { if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setAbierto(false); }}>
-    <button ref={disparador} type="button" aria-label={'Periodo: ' + etiqueta} aria-expanded={abierto} aria-controls={abierto ? 'pagos-periodo-panel' : undefined} title={etiqueta} onClick={abrir} className={'flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm text-jades-ink transition ' + (abierto || periodo !== 'TODAS' ? 'border-jades-primary' : 'border-jades-line')}>
-      <Calendar aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>
-      <span className="min-w-0 flex-1 truncate">{etiqueta}</span>
-      <ChevronDown aria-hidden="true" className={'size-4 shrink-0 text-jades-muted transition-transform ' + (abierto ? 'rotate-180' : '')}/>
-    </button>
-    {abierto && <div id="pagos-periodo-panel" role="group" aria-label="Elegir periodo de consulta" className="absolute right-0 top-full z-40 mt-2 w-[min(320px,calc(100vw_-_48px))] rounded-xl border border-jades-line bg-white p-2 shadow-lg">
+  return <DesplegableFiltro nombre="Periodo" etiqueta={etiqueta} activo={periodo !== 'TODAS'} calendario alAbrir={preparar}>
+    {cerrar => <>
       <div className="space-y-0.5">
         {opcionesPeriodo.map(([valor, nombre]) => {
           const activo = modo ? modo === valor : periodo === valor;
-          return <button key={valor} type="button" aria-pressed={activo} onClick={() => elegir(valor)} className={'flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ' + (activo ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>
-            {nombre}{activo ? <Check aria-hidden="true" className="size-4 shrink-0"/> : (valor === 'MES' || valor === 'RANGO') && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
-          </button>;
+          return <OpcionFiltro key={valor} etiqueta={nombre} activo={activo} submenu={valor === 'MES' || valor === 'RANGO'} onClick={() => {
+            if (valor === 'MES' || valor === 'RANGO') setModo(valor);
+            else { onCambiar(valor); cerrar(); }
+          }}/>;
         })}
       </div>
       {modo === 'MES' && <div className="mt-2 space-y-2 border-t border-jades-line p-2 pt-3">
@@ -159,8 +188,8 @@ function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: Select
         {rangoIncorrecto && <p role="alert" className="text-xs text-jades-danger">La fecha final debe ser igual o posterior a la inicial.</p>}
         <button type="button" disabled={rangoIncorrecto || (!inicio && !fin)} onClick={() => { onCambiar('RANGO', undefined, undefined, inicio, fin); cerrar(); }} className="h-11 w-full rounded-lg bg-jades-primary px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Aplicar rango</button>
       </div>}
-    </div>}
-  </div>;
+    </>}
+  </DesplegableFiltro>;
 }
 
 interface StorePagosPageProps {
@@ -232,7 +261,6 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const esHistorial = estadoFilter === 'PAGADOS';
   const etiquetaFecha = esHistorial || estadoFilter === 'TODOS' ? 'Fecha de pago' : 'Vencimiento';
   const etiquetaTotal = esHistorial ? 'Total pagado' : estadoFilter === 'TODOS' ? 'Importe total' : 'Total a pagar';
-  const claseFiltro = 'h-11 w-full appearance-none rounded-lg border border-jades-line bg-white px-3.5 pr-9 text-sm text-jades-ink focus:outline-none focus:border-jades-primary';
   const filtrosActivos = !!searchTerm || estadoFilter !== 'TODOS' || periodo !== 'TODAS' || moneda !== 'PEN';
 
   function cambiarOrden(campo: CampoOrden) {
@@ -293,18 +321,8 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
             <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
             <input id="pagos-busqueda" type="text" aria-label="Buscar cliente u obligación" placeholder="Buscar cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
           </div>
-          <div className="relative min-w-0">
-            <select aria-label="Moneda" value={moneda} className={claseFiltro} onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
-              <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
-            </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-          </div>
-          <div className="relative min-w-0">
-            <select aria-label="Estado" value={estadoFilter} className={claseFiltro} onChange={e => { setEstadoFilter(e.target.value as EstadoFiltro); setPagina(1); }}>
-              <option value="TODOS">Todos los estados</option><option value="PENDIENTES">Pendientes</option><option value="MORA">En mora</option><option value="PAGADOS">Pagados</option>
-            </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-          </div>
+          <SelectorFiltro<Moneda> nombre="Moneda" valor={moneda} opciones={opcionesMoneda} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/>
+          <SelectorFiltro<EstadoFiltro> nombre="Estado" valor={estadoFilter} opciones={opcionesEstado} onCambiar={valor => { setEstadoFilter(valor); setPagina(1); }}/>
           <SelectorPeriodo periodo={periodo} mes={mes} anio={anio} desde={desde} hasta={hasta} onCambiar={(valor, nuevoMes, nuevoAnio, nuevoDesde, nuevoHasta) => {
             setPeriodo(valor);
             if (nuevoMes !== undefined) setMes(nuevoMes);
