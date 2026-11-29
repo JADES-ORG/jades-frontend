@@ -974,8 +974,9 @@
 .client-payment-switch button:hover { border-color:var(--client-primary); }
 .client-payment-switch button strong { font-size:12px; border-radius:6px; padding:2px 7px; background:var(--color-jades-subtle); color:var(--client-muted); font-variant-numeric:tabular-nums; }
 .client-payment-switch button.active strong { background:white; color:var(--client-primary); }
-.client-account-label { margin-top:22px; }
-.client-profile-page { max-width:900px; }
+.client-account-footer { margin-top:auto; padding-top:20px; display:flex; flex-direction:column; gap:8px; flex-shrink:0; }
+.client-account-footer .client-profile { margin-top:0; }
+.client-profile-page { width:100%; min-width:0; }
 .client-profile-heading { display:flex; align-items:center; gap:16px; padding:22px; border-bottom:1px solid var(--client-line); }
 .client-profile-avatar { display:grid; place-items:center; width:64px; height:64px; flex-shrink:0; border-radius:50%; color:var(--client-primary); background:var(--client-soft); font-size:22px; font-weight:700; }
 .client-profile-heading h3 { font-size:19px; font-weight:700; color:var(--client-ink); overflow-wrap:anywhere; }

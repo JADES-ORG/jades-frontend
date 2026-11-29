@@ -44,9 +44,10 @@ export function ClientPortalLayout({ currentTab, tiendas, idTienda, onSelectTien
       <nav aria-label="Menú del cliente">
         {nav.map(({tab, label, Icono}) => <button key={tab} className={currentTab === tab ? "active" : ""} aria-current={currentTab === tab ? "page" : undefined} onClick={() => { onSelectTab(tab); setMobileOpen(false); window.scrollTo({ top: 0 }); }}><Icono size={20} aria-hidden="true" />{label}</button>)}
       </nav>
-      <p className="client-menu-label client-account-label">MI CUENTA</p>
-      <nav aria-label="Mi cuenta"><button type="button" className={currentTab === "perfil" ? "active" : ""} aria-current={currentTab === "perfil" ? "page" : undefined} onClick={() => { onSelectTab("perfil"); setMobileOpen(false); }}><UserRound size={20} aria-hidden="true" />Mi perfil</button></nav>
-      <div className="client-profile"><span className="client-avatar">{iniciales}</span><div><strong>{nombre}</strong><button onClick={onLogout}><LogOut size={13} aria-hidden="true" /> Cerrar sesión</button></div></div>
+      <div className="client-account-footer">
+        <nav aria-label="Mi cuenta"><button type="button" className={currentTab === "perfil" ? "active" : ""} aria-current={currentTab === "perfil" ? "page" : undefined} onClick={() => { onSelectTab("perfil"); setMobileOpen(false); }}><UserRound size={20} aria-hidden="true" />Mi perfil</button></nav>
+        <div className="client-profile"><span className="client-avatar">{iniciales}</span><div><strong>{nombre}</strong><button onClick={onLogout}><LogOut size={13} aria-hidden="true" /> Cerrar sesión</button></div></div>
+      </div>
     </aside>
     <div className="client-main">
       <header className="client-topbar">
