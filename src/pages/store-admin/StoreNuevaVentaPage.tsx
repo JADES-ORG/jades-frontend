@@ -165,8 +165,8 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   const [busquedaProducto, setBusquedaProducto] = useState('');
   const [mostrandoProductos, setMostrandoProductos] = useState(true);
   const [items, setItems] = useState<VentaItem[]>([]);
-  const [modalidad, setModalidad] = useState<ModalidadPago>('MENSUAL');
-  const [cuotas, setCuotas] = useState(3);
+  const [modalidad, setModalidad] = useState<ModalidadPago>('UNICO');
+  const [cuotas, setCuotas] = useState(0);
   const [cotizacion, setCotizacion] = useState<{ clave: string; datos: SimulacionVentaResponse } | null>(null);
   const versionSimulacion = useRef(0);
   const [simulando, setSimulando] = useState(false);
@@ -214,7 +214,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
       .then(c => {
         if (controller.signal.aborted) return;
         setCondicion(c);
-        setCuotas(Math.min(3, c.plazoMaximo, 120));
+        setCuotas(0);
         setCargaCondicion(false);
       }).catch((e: unknown) => {
         if (controller.signal.aborted) return;
@@ -292,7 +292,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   }
 
   function construirSolicitud(): RegistrarVentaRequest | null {
-    if (!cliente) return null;
+    if (!cliente || !modalidadValida) return null;
     return {
       idCliente: cliente.id, modalidadPago: modalidad, numeroCuotas: modalidad === 'UNICO' ? 1 : cuotas,
       graciaAdicional: 0,
@@ -560,7 +560,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
       </section>
       <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={secundario + ' bg-white'} onClick={() => setPaso(1)}>Atrás</button>
-        <button type="button" className={principal} disabled={!puedeAvanzar} onClick={() => { setModalidad(mensualPermitido ? 'MENSUAL' : 'UNICO'); invalidaSimulacion(); setPaso(3); }}>Continuar</button>
+        <button type="button" className={principal} disabled={!puedeAvanzar} onClick={() => { setModalidad(unicoPermitido ? 'UNICO' : 'MENSUAL'); setCuotas(0); invalidaSimulacion(); setPaso(3); }}>Continuar</button>
       </div>
     </>}
     {paso === 3 && <>
@@ -574,7 +574,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
             ['UNICO', 'Pago único del ciclo', 'Un solo pago en la fecha de vencimiento.', unicoPermitido, CalendarDays],
             ['MENSUAL', 'Pago en meses', 'Cuotas mensuales mediante el método francés.', mensualPermitido, ReceiptText],
           ] as const).map(([v, label, descripcion, permitido, Icono]) => <button type="button" key={v} disabled={!permitido} aria-pressed={modalidad === v}
-            onClick={() => { if (modalidad !== v) { setModalidad(v); invalidaSimulacion(); } }}
+            onClick={() => { if (modalidad !== v) { setModalidad(v); setCuotas(0); invalidaSimulacion(); } }}
             className={'flex items-start gap-3 rounded-xl border p-4 text-left transition disabled:opacity-40 ' + (modalidad === v ? 'border-jades-primary bg-jades-soft' : 'border-jades-line bg-white hover:bg-jades-subtle')}>
             <Icono aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-jades-primary"/>
             <span className="min-w-0"><span className="block text-sm font-semibold text-jades-ink">{label}</span><span className="mt-1 block text-xs text-jades-muted">{permitido ? descripcion : 'No disponible para los productos elegidos.'}</span></span>
@@ -582,11 +582,12 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
         </div>
         {modalidad === 'MENSUAL' && condicion && <div className="grid items-end gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm font-semibold">Número de cuotas
-            <select className={campo} value={cuotas} onChange={e => { setCuotas(Number(e.target.value)); invalidaSimulacion(); }}>
+            <select className={campo} value={cuotas || ''} onChange={e => { setCuotas(Number(e.target.value)); invalidaSimulacion(); }}>
+              <option value="" disabled>Selecciona la cantidad de cuotas</option>
               {Array.from({length: Math.min(condicion.plazoMaximo, 120)}, (_,i) => <option key={i+1} value={i+1}>{i+1} {i === 0 ? 'cuota' : 'cuotas'}</option>)}
             </select>
           </label>
-          <p className="pb-2 text-xs leading-relaxed text-jades-muted">El periodo de gracia se calcula automáticamente según las fechas pactadas con el cliente.</p>
+          <p className="pb-2 text-xs leading-relaxed text-jades-muted">{cuotas === 0 ? 'Selecciona el número de cuotas para calcular el financiamiento.' : 'El periodo de gracia se calcula automáticamente según las fechas pactadas con el cliente.'}</p>
         </div>}
         {simulando && <div role="status" className="flex items-center gap-2 rounded-xl border border-jades-line bg-jades-subtle p-4 text-sm text-jades-muted"><LoaderCircle aria-hidden="true" className="size-4 animate-spin text-jades-primary"/> Calculando condiciones de pago...</div>}
         {!simulando && simulacion && <ResumenSimulacion simulacion={simulacion}/>}
