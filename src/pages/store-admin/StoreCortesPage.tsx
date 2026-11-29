@@ -256,19 +256,64 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
   const anteriores = pendientes.filter(f => !!f.fechaCorte && f.fechaCorte.slice(0, 7) < corte.ciclo);
   const delCiclo = pendientes.filter(f => f.fechaCorte?.slice(0, 7) === corte.ciclo);
   const otros = pendientes.filter(f => !anteriores.includes(f) && !delCiclo.includes(f));
-  const grupos = [{ titulo: 'Obligaciones del ciclo', datos: delCiclo }, { titulo: 'Pendientes de cortes anteriores', datos: anteriores }, { titulo: 'Obligaciones sin corte identificado', datos: otros }, { titulo: 'Pagos registrados incluidos en el reporte', datos: pagos }];
-  return <ModalShell titulo="Reporte de cobranza" descripcion={corte.nombreCliente + ' · DNI ' + corte.documentoCliente + ' · ' + corte.ciclo} onClose={onClose} ancho="detalle">
+  const sumar = (datos: CorteItemData[]) => datos.reduce((total, f) => total + Math.round(f.totalPagar * 100), 0) / 100;
+  const pendienteCiclo = sumar(delCiclo);
+  const deudaAnterior = sumar(anteriores);
+  const deudaOtros = sumar(otros);
+  const diferencia = Math.round(corte.resumen.totalExigible * 100) - Math.round(pendienteCiclo * 100) - Math.round(deudaAnterior * 100) - Math.round(deudaOtros * 100);
+  const periodo = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(corte.ciclo + '-01T12:00:00Z'));
+  const nombrePeriodo = periodo.charAt(0).toUpperCase() + periodo.slice(1);
+  const estado = estadoCorte(corte, ahora);
+  const fechas = fechasCorte(corte);
+  const grupos = [
+    { titulo: 'Obligaciones del ciclo', descripcion: 'Pagos asignados al corte seleccionado que todavía están pendientes.', datos: delCiclo },
+    { titulo: 'Deuda de ciclos anteriores', descripcion: 'Obligaciones impagas de cortes anteriores incluidas en el saldo actual.', datos: anteriores },
+    { titulo: 'Otras obligaciones', descripcion: 'Obligaciones que no se han podido clasificar dentro del ciclo o de los cortes anteriores.', datos: otros },
+    { titulo: 'Pagos registrados', descripcion: 'Cobros incluidos en el reporte consultado.', datos: pagos },
+  ];
+  return <ModalShell titulo="Reporte de cobranza" descripcion={corte.nombreCliente + ' · DNI ' + corte.documentoCliente + ' · ' + nombrePeriodo} onClose={onClose} ancho="detalle">
     <div className={cuerpoModal}>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-jades-line bg-jades-soft p-4">
-        <div><p className="text-xs text-jades-muted">Total por cobrar al {fecha(dia)}</p><p className="mt-1 text-3xl font-bold text-jades-primary">{m(corte.resumen.totalExigible)}</p></div>
-        <div className="text-right text-sm"><p className="font-semibold">{estadoCorte(corte, ahora)}</p><p className="text-xs text-jades-muted">{etiquetaCorte(corte)}</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+        <div className="min-w-0">
+          <p className="text-xs text-jades-muted">{fechas.length === 1 ? 'Fecha y hora de corte' : 'Fechas de corte del periodo'}</p>
+          <p className="mt-1 break-words font-semibold text-jades-ink">{fechas.length ? fechas.map(fechaConHora).join(' · ') : 'No disponible'}</p>
+        </div>
+        <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (estado === 'Cerrado' ? 'bg-jades-soft text-jades-primary' : 'bg-jades-subtle text-jades-muted')}>{estado}</span>
       </div>
-      <dl className="grid grid-cols-2 gap-4 rounded-xl border border-jades-line p-4 text-sm sm:grid-cols-3">
-        {[
-          ['Capital por cobrar', m(corte.resumen.totalCapitalExigible)], ['Interés por financiamiento', m(corte.resumen.totalInteresesPeriodo)], ['Interés por mora', m(corte.resumen.totalMoraAcumulada)], ['Total cobrado', m(corte.resumen.totalPagadoListado)], ['Total vencido', m(totalVencido([corte], corte.moneda))], ['Fecha de pago pactada', corte.fechaLimitePago ? fecha(corte.fechaLimitePago) : 'Consultar obligaciones'],
-        ].map(([k, v]) => <div key={k}><dt className="text-xs text-jades-muted">{k}</dt><dd className="mt-1 font-semibold text-jades-ink">{v}</dd></div>)}
-      </dl>
-      {fechasCorte(corte).length > 0 && <p className="text-xs text-jades-muted">Cortes del ciclo: {fechasCorte(corte).map(fechaConHora).join(' · ')}</p>}
+      <section className="space-y-3">
+        <div className="rounded-xl bg-jades-navy p-5 text-white">
+          <p className="text-sm font-medium text-emerald-100">Total pendiente de cobro</p>
+          <p className="mt-1 break-words text-3xl font-bold tabular-nums">{m(corte.resumen.totalExigible)}</p>
+          <p className="mt-2 text-xs text-emerald-100">Actualizado al {fecha(dia)} · Incluye los saldos anteriores del reporte.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-jades-line bg-white p-4">
+            <p className="text-sm font-medium text-jades-muted">Pendiente del ciclo seleccionado</p>
+            <p className="mt-2 break-words text-xl font-bold tabular-nums text-jades-ink">{m(pendienteCiclo)}</p>
+            <p className="mt-1 text-xs text-jades-muted">{delCiclo.length} {delCiclo.length === 1 ? 'obligación pendiente' : 'obligaciones pendientes'}</p>
+          </div>
+          <div className={'rounded-xl border p-4 ' + (deudaAnterior > 0 ? 'border-red-100 bg-red-50' : 'border-jades-line bg-white')}>
+            <p className="text-sm font-medium text-jades-muted">Deuda de ciclos anteriores</p>
+            <p className={'mt-2 break-words text-xl font-bold tabular-nums ' + (deudaAnterior > 0 ? 'text-jades-danger' : 'text-jades-ink')}>{m(deudaAnterior)}</p>
+            <p className="mt-1 text-xs text-jades-muted">{anteriores.length} {anteriores.length === 1 ? 'obligación pendiente' : 'obligaciones pendientes'} de otros cortes</p>
+          </div>
+        </div>
+        {otros.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jades-line bg-jades-subtle p-3 text-sm"><span>Otras obligaciones sin clasificar</span><strong className="tabular-nums">{m(deudaOtros)}</strong></div>}
+        {diferencia !== 0 && <p role="status" className="rounded-lg border border-jades-line bg-jades-subtle p-3 text-xs text-jades-muted">El desglose de las obligaciones disponibles no coincide con el total informado por el servidor. Revisa el detalle del reporte.</p>}
+      </section>
+      <section className="space-y-3">
+        <h4 className="text-sm font-bold text-jades-ink">Desglose de la deuda</h4>
+        <dl className="grid grid-cols-1 gap-4 rounded-xl border border-jades-line p-4 text-sm sm:grid-cols-3">
+          {[
+            ['Capital por cobrar', m(corte.resumen.totalCapitalExigible)], ['Interés por financiamiento', m(corte.resumen.totalInteresesPeriodo)], ['Interés por mora', m(corte.resumen.totalMoraAcumulada)],
+          ].map(([k, v]) => <div key={k}><dt className="text-xs text-jades-muted">{k}</dt><dd className="mt-1 font-semibold tabular-nums text-jades-ink">{v}</dd></div>)}
+        </dl>
+        <dl className="grid grid-cols-1 gap-3 rounded-xl border border-jades-line bg-jades-subtle p-4 text-sm sm:grid-cols-3">
+          <div><dt className="text-xs text-jades-muted">Total cobrado en el reporte</dt><dd className="mt-1 font-bold tabular-nums text-jades-primary">{m(corte.resumen.totalPagadoListado)}</dd></div>
+          <div><dt className="text-xs text-jades-muted">Total vencido</dt><dd className="mt-1 font-semibold tabular-nums text-jades-ink">{m(totalVencido([corte], corte.moneda))}</dd></div>
+          <div><dt className="text-xs text-jades-muted">Fecha de pago pactada</dt><dd className="mt-1 font-semibold text-jades-ink">{corte.fechaLimitePago ? fecha(corte.fechaLimitePago) : 'Consultar obligaciones'}</dd></div>
+        </dl>
+      </section>
       <section className="space-y-3">
         <div><h4 className="text-sm font-bold text-jades-ink">Ventas del ciclo</h4><p className="mt-1 text-xs text-jades-muted">Ordenadas por fecha de venta. Consulta los productos, intereses y el plan completo de cada operación.</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
@@ -280,7 +325,7 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
         </div>
       </section>
       {grupos.filter(g => g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo').map(g => <section key={g.titulo} className="space-y-3">
-        <h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4>
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4><p className="mt-1 text-xs text-jades-muted">{g.descripcion}</p></div><strong className="text-sm tabular-nums text-jades-ink">{m(sumar(g.datos))}</strong></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
           <table className="w-full min-w-[650px] text-left text-xs">
             <thead className="bg-jades-subtle text-jades-muted"><tr>{['Obligación', 'Pago pactado', 'Capital', 'Interés', 'Mora', 'Total', 'Estado', ''].map((h,i) => <th key={i} className="p-3">{h || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
