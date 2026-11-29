@@ -130,16 +130,14 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
       <form onSubmit={handleSubmit} className={cuerpoModal}>
           {cargando && <p role="status" className="text-xs text-jades-muted">Consultando tienda...</p>}
           {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error} {!consultado && <button type="button" onClick={() => setRecarga(n => n + 1)} className="underline font-semibold">Reintentar</button>}</p>}
-          <fieldset disabled={bloqueado || !activa} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {campos.map(({ campo, etiqueta, ayuda, max, required, tipo }) => (
               <div key={campo}>
                 <div className="flex items-baseline gap-1"><label htmlFor={campo} className="text-sm font-semibold">{etiqueta}{required && <span className="text-jades-primary"> *</span>}</label><AyudaCampo etiqueta={etiqueta} texto={ayuda} /></div>
-                <input id={campo} type={tipo || 'text'} required={required} maxLength={max} pattern={campo === 'documentoTienda' ? '[0-9]{11}' : undefined} inputMode={campo === 'documentoTienda' ? 'numeric' : undefined}
+                <input id={campo} type={tipo || 'text'} disabled={bloqueado || !activa} required={required} maxLength={max} pattern={campo === 'documentoTienda' ? '[0-9]{11}' : undefined} inputMode={campo === 'documentoTienda' ? 'numeric' : undefined}
                   value={formulario[campo] ?? ''} onChange={e => cambiar(campo, e.target.value)} className="mt-1 w-full px-3.5 min-h-11 py-2 text-sm bg-white border border-jades-line rounded-xl focus:border-jades-primary outline-none disabled:bg-jades-subtle disabled:text-jades-muted" />
               </div>
             ))}
-          </fieldset>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-xl border border-jades-line bg-jades-subtle p-4">
             <div>
               <div className="flex items-baseline gap-1"><label htmlFor="estadoTienda" className="text-sm font-semibold">Estado actual</label><AyudaCampo etiqueta="Estado actual" texto="Cambia el estado y guarda para confirmar. Inactivo impide nuevas ventas y modificaciones, pero conserva las consultas y cobranzas."/></div>
               <select id="estadoTienda" value={estado} disabled={bloqueado} onChange={e => setEstado(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-jades-line bg-white px-3.5 py-2 text-sm text-jades-ink outline-none focus:border-jades-primary disabled:bg-jades-subtle disabled:text-jades-muted">
@@ -147,7 +145,6 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
                 <option value="INACTIVO">Inactivo</option>
               </select>
             </div>
-            <p className="self-center text-xs text-jades-muted">{estado === 'INACTIVO' ? 'No permite nuevas ventas ni modificaciones. Se conservan las consultas y cobranzas.' : 'Permite operar con normalidad.'}</p>
           </div>
           <div className="border-t border-jades-line pt-4 space-y-3">
             <h4 className="text-[11px] font-bold uppercase text-jades-muted">Administradores del negocio asignados</h4>
