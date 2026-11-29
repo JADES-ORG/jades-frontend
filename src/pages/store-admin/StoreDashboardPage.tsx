@@ -85,7 +85,7 @@ export function StoreDashboardPage({ idTienda, nombreUsuario, revision, soloCons
           <div className="store-dashboard-metric-copy">
             <p>{titulo}</p>
             <div className="store-dashboard-amounts">
-              {(['PEN', 'USD'] as const).map((moneda, indice) => <span key={moneda} className={indice === 0 ? 'principal' : 'secundario'}>
+              {(['PEN', 'USD'] as const).map(moneda => <span key={moneda}>
                 {dinero(filas.filter(fila => fila.moneda === moneda).reduce((total, fila) => total + fila.monto, 0), moneda)}
               </span>)}
             </div>
