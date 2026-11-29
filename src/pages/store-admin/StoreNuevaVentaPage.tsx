@@ -3,7 +3,7 @@ import { CronogramaCredito } from '../../components/store-admin/CronogramaCredit
 import { fecha, porcentaje } from '../../features/client-portal/model';
 import { etiquetaMoneda, etiquetaPeriodo, horaCorta, iniciales, resumenTasaCompensatoria, resumenTasaMoratoria } from '../../features/clientes/model';
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, Trash2, Info, CheckCircle, ChevronRight, ArrowLeft, ChevronDown, Plus, Minus, CalendarDays, ReceiptText, LoaderCircle } from 'lucide-react';
+import { Search, Trash2, Info, CheckCircle, ChevronRight, ArrowLeft, ChevronDown, Plus, Minus, CalendarDays, ReceiptText, LoaderCircle, Wallet, Calculator } from 'lucide-react';
 import { listarClientes, consultarCondicionCrediticia, consultarCreditoDisponible } from '../../api/clientes';
 import { listarProductos } from '../../api/productos';
 import { admiteCantidadDecimal } from '../../types/productos';
@@ -63,57 +63,79 @@ function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaRespo
   const m = (v: number) => dinero(v, s.moneda);
   const u = s.pagoUnico;
   const plan = s.cronograma;
-  const reservaDistinta = Math.round(s.capitalReservado * 100) !== Math.round(s.capitalVenta * 100);
-  return <section className="space-y-5">
-    <div className="grid gap-3 sm:grid-cols-3">
-      {([
-        ['Monto de la compra', m(s.capitalVenta), 'Precio a crédito de los productos'],
-        ['Total a pagar', m(s.totalPagar), 'Incluye intereses, sin mora'],
-        ['Crédito disponible después de la venta', m(s.creditoDisponiblePosterior), 'Saldo estimado'],
-      ] as const).map(([label, valor, nota], i) => <div key={label} className={'min-w-0 rounded-xl border p-4 ' + (i === 1 ? 'border-jades-primary bg-jades-navy text-white' : i === 2 ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-jades-subtle')}>
-        <p className={'text-xs font-medium ' + (i === 1 ? 'text-emerald-100' : 'text-jades-muted')}>{label}</p>
-        <p className={'mt-2 break-words text-xl font-bold tabular-nums ' + (i === 1 ? 'text-white' : i === 2 ? 'text-jades-primary' : 'text-jades-ink')}>{valor}</p>
-        <p className={'mt-1 text-xs ' + (i === 1 ? 'text-emerald-100/80' : 'text-jades-muted')}>{nota}</p>
-      </div>)}
+  const ultimaCuota = plan?.cuotas[plan.cuotas.length - 1];
+  const intereses = u?.interesCompensatorio ?? Math.round((s.totalPagar - s.capitalVenta) * 100) / 100;
+  const fila = (label: string, valor: React.ReactNode, nota?: string) => <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-4 py-3">
+    <dt className="min-w-0 text-sm font-medium text-jades-ink">{label}{nota && <span className="mt-1 block text-xs font-normal leading-relaxed text-jades-muted">{nota}</span>}</dt>
+    <dd className="shrink-0 text-right text-base font-semibold tabular-nums text-jades-ink">{valor}</dd>
+  </div>;
+  const dato = (label: string, valor: React.ReactNode, nota?: string) => <div key={label} className="min-w-0 rounded-lg bg-jades-subtle p-3">
+    <dt className="text-xs text-jades-muted">{label}</dt><dd className="mt-1.5 break-words text-sm font-semibold tabular-nums text-jades-ink">{valor}</dd>
+    {nota && <dd className="mt-1 text-xs leading-relaxed text-jades-muted">{nota}</dd>}
+  </div>;
+  return <section className="space-y-5" aria-label="Detalle del financiamiento">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-jades-line pt-5">
+      <div><h4 className="text-base font-bold text-jades-ink">Resumen del financiamiento</h4><p className="mt-1 text-xs text-jades-muted">Importes calculados con las condiciones pactadas del cliente.</p></div>
+      <span className="rounded-md border border-jades-line bg-jades-subtle px-3 py-1.5 text-xs font-medium text-jades-muted">{etiquetaMoneda(s.moneda)}</span>
     </div>
-    <div className="space-y-3">
-      <h4 className="text-sm font-bold text-jades-navy">Fechas y ciclo de pago</h4>
-      <Datos datos={[
-        ['Fecha de cálculo', fecha(s.fechaVenta) + ' · ' + horaCorta(s.horaVenta)],
-        ['Fecha de corte aplicada', fechaCorte(s.fechaCorteAsignada)],
-        [plan ? 'Fin del periodo de gracia' : 'Fecha de vencimiento', fecha(plan ? plan.fechaFinGracia : s.fechaPagoAsignada)],
-        [plan ? 'Primera cuota' : 'Días hasta el pago', plan ? fecha(plan.cuotas[0]?.fechaVencimiento) : u?.diasFinanciamiento ?? '—'],
-      ]}/>
+    <div className="grid items-stretch gap-4 lg:grid-cols-2">
+      <section className="flex min-w-0 flex-col rounded-xl border border-jades-line p-4 sm:p-5">
+        <div className="flex items-center gap-2"><ReceiptText aria-hidden="true" className="size-5 shrink-0 text-jades-primary"/><h4 className="font-bold text-jades-ink">¿Cuánto pagará el cliente?</h4></div>
+        <dl className="mt-2 flex-1 divide-y divide-jades-line">
+          {fila('Monto de la compra', m(s.capitalVenta), 'Suma de los precios a crédito de los productos.')}
+          {fila('Intereses del financiamiento', '+ ' + m(intereses), plan ? 'Incluye los intereses de gracia y de las cuotas.' : 'Interés compensatorio por los días hasta el vencimiento.')}
+          {plan && <div className="space-y-2 py-3 pl-3 text-xs text-jades-muted">
+            <div className="flex justify-between gap-3"><dt>Durante el periodo de gracia</dt><dd className="font-medium tabular-nums">{m(plan.interesGracia)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Durante el pago en cuotas</dt><dd className="font-medium tabular-nums">{m(plan.interesesTotales)}</dd></div>
+          </div>}
+        </dl>
+        <div className="mt-4 rounded-lg bg-jades-navy p-4 text-white">
+          <p className="text-xs font-medium text-jades-on-navy">Total a pagar sin mora</p>
+          <p className="mt-1 break-words text-2xl font-bold tabular-nums">{m(s.totalPagar)}</p>
+          <p className="mt-1 text-xs leading-relaxed text-jades-on-navy">{plan ? plan.numeroCuotas + (plan.numeroCuotas === 1 ? ' cuota mensual' : ' cuotas mensuales') + ' · cuota base: ' + m(plan.cuotaBase) : 'Un solo pago el ' + fecha(s.fechaPagoAsignada)}</p>
+        </div>
+      </section>
+      <section className="flex min-w-0 flex-col rounded-xl border border-jades-line p-4 sm:p-5">
+        <div className="flex items-center gap-2"><Wallet aria-hidden="true" className="size-5 shrink-0 text-jades-primary"/><h4 className="font-bold text-jades-ink">¿Cuánto crédito le quedará?</h4></div>
+        <dl className="mt-2 flex-1 divide-y divide-jades-line">
+          {fila('Crédito disponible antes de la venta', m(s.creditoDisponible))}
+          {fila('Crédito que se utilizará', '− ' + m(s.capitalReservado), plan ? 'Capital después de sumar los intereses de gracia.' : 'Corresponde al monto de la compra.')}
+        </dl>
+        <div className="mt-4 rounded-lg bg-jades-soft p-4">
+          <p className="text-xs font-medium text-jades-navy">Crédito disponible después de la venta</p>
+          <p className="mt-1 break-words text-2xl font-bold tabular-nums text-jades-primary">{m(s.creditoDisponiblePosterior)}</p>
+          <p className="mt-1 text-xs text-jades-muted">Importe restante para futuras compras.</p>
+        </div>
+      </section>
     </div>
-    <div className="space-y-3">
-      <h4 className="text-sm font-bold text-jades-navy">Detalle del cálculo</h4>
-      {u && <Datos datos={[
-        ['Tasa diaria equivalente (TED)', porcentaje(u.tasaEfectivaDiaria)],
-        ['Tasa efectiva del periodo', porcentaje(u.tasaEfectivaPeriodo)],
-        ['Interés por financiamiento', m(u.interesCompensatorio)],
-      ]}/>}
-      {plan && <>
-        <Datos datos={[
-          ['Días de gracia', plan.diasGracia ?? '—'],
-          ['Interés durante la gracia', m(plan.interesGracia)],
-          ['Capital después de la gracia (ocupa el crédito)', m(plan.capitalCapitalizado)],
-          ['Tasa mensual equivalente (TEM)', porcentaje(plan.tasaEfectivaMensual)],
-          ['Tasa diaria equivalente (TED)', porcentaje(plan.tasaEfectivaDiaria)],
-          ['Número de cuotas', plan.numeroCuotas],
-          ['Cuota mensual base', m(plan.cuotaBase)],
-          ['Intereses de las cuotas', m(plan.interesesTotales)],
-        ]}/>
-        <CronogramaCredito plan={plan} soloTabla/>
-      </>}
-    </div>
-    <div className="rounded-xl border border-jades-line bg-jades-subtle p-4">
-      <h4 className="text-sm font-bold text-jades-navy">Uso del crédito disponible</h4>
-      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt className="text-xs text-jades-muted">Disponible antes de la venta</dt><dd className="mt-1 font-semibold tabular-nums">{m(s.creditoDisponible)}</dd></div>
-        <div><dt className="text-xs text-jades-muted">Crédito que se utilizará</dt><dd className="mt-1 font-semibold tabular-nums">{m(s.capitalReservado)}</dd></div>
+    <section className="space-y-3 rounded-xl border border-jades-line p-4 sm:p-5">
+      <div className="flex items-center gap-2"><CalendarDays aria-hidden="true" className="size-5 shrink-0 text-jades-primary"/><h4 className="font-bold text-jades-ink">Fechas del financiamiento</h4></div>
+      <dl className={'grid grid-cols-1 gap-3 sm:grid-cols-2 ' + (plan ? 'lg:grid-cols-3' : 'lg:grid-cols-4')}>
+        {dato('Fecha de cálculo', fecha(s.fechaVenta) + ' · ' + horaCorta(s.horaVenta))}
+        {dato('Fecha de corte aplicada', fechaCorte(s.fechaCorteAsignada), 'Determina el ciclo de la compra.')}
+        {plan ? <>
+          {dato('Fin del periodo de gracia', fecha(plan.fechaFinGracia))}
+          {dato('Periodo de gracia', plan.diasGracia == null ? '—' : plan.diasGracia + ' días')}
+          {dato('Primera cuota', fecha(plan.cuotas[0]?.fechaVencimiento))}
+          {dato('Última cuota', fecha(ultimaCuota?.fechaVencimiento))}
+        </> : <>
+          {dato('Fecha de vencimiento', fecha(s.fechaPagoAsignada), 'Día en que deberá realizar el pago.')}
+          {dato('Días de financiamiento', u ? u.diasFinanciamiento + ' días' : '—', 'Periodo sobre el que se calculan los intereses.')}
+        </>}
       </dl>
-      {reservaDistinta && <p className="mt-3 text-xs text-jades-muted">El crédito que se utilizará incluye el monto de la compra y los intereses del periodo de gracia.</p>}
-    </div>
+    </section>
+    <section className="space-y-3 rounded-xl border border-jades-line p-4 sm:p-5">
+      <div className="flex items-center gap-2"><Calculator aria-hidden="true" className="size-5 shrink-0 text-jades-primary"/><h4 className="font-bold text-jades-ink">Tasas y detalle del cálculo</h4></div>
+      <p className="text-xs text-jades-muted">Tasas equivalentes utilizadas por el sistema. Base comercial de 360 días al año y 30 días al mes.</p>
+      <dl className={'grid grid-cols-1 gap-3 sm:grid-cols-2 ' + (plan ? 'lg:grid-cols-3' : '')}>
+        {dato('Tasa efectiva diaria (TED)', porcentaje(plan ? plan.tasaEfectivaDiaria : u?.tasaEfectivaDiaria), 'Tasa equivalente para un día.')}
+        {plan ? <>
+          {dato('Tasa efectiva mensual (TEM)', porcentaje(plan.tasaEfectivaMensual), 'Tasa utilizada en el método francés.')}
+          {dato('Capital después de la gracia', m(plan.capitalCapitalizado), 'Capital sobre el que se calculan las cuotas.')}
+        </> : dato('Tasa efectiva del periodo', porcentaje(u?.tasaEfectivaPeriodo), 'Tasa aplicada durante todos los días de financiamiento.')}
+      </dl>
+      {plan && <CronogramaCredito plan={plan} soloTabla/>}
+    </section>
   </section>;
 }
 
