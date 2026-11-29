@@ -1,5 +1,5 @@
-import { ArrowRight, Wallet, CreditCard, CalendarClock, CalendarRange, ShoppingBag, ChevronDown } from "lucide-react";
-import { etiquetaPeriodo, etiquetaTipoTasa, horaCorta, porcentajeTasa } from "../../features/clientes/model";
+import { ArrowRight, Wallet, CreditCard, CalendarClock, CalendarRange, ShoppingBag } from "lucide-react";
+import { etiquetaMoneda, etiquetaPeriodo, etiquetaTipoTasa, horaCorta, porcentajeTasa } from "../../features/clientes/model";
 import { useCuentaCliente } from "../../features/client-portal/state";
 import { capitalPorMoneda, dinero, estadoObligacion, estadoCompra, fecha, pendientes, codigo } from "../../features/client-portal/model";
 import { Aviso, Empty, Estado } from "../../features/client-portal/ui";
@@ -50,23 +50,33 @@ export function ClientDashboardPage({ onVerPlan, onVerMisCompras, onVerMisPagos 
     {sinPlan && <Aviso>Algunas compras no tienen un plan registrado. Consulta con el establecimiento para confirmar su saldo.</Aviso>}
     {condicion && <section className="client-panel client-detail client-conditions">
       <div className="client-section-title"><CalendarRange size={21} aria-hidden="true" /><h3>Condiciones vigentes de mi crédito</h3></div>
-      <dl>{[
-        ["Fecha de corte", "Día "+condicion.diaCorte+" · "+horaCorta(condicion.horaCorte)],
-        ["Fecha de pago", "Día "+condicion.diaPago],
-        ["Plazo máximo", condicion.plazoMaximo+" meses"],
-      ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <details className="client-expand"><summary>Consultar tasas y condiciones completas <ChevronDown size={17} aria-hidden="true" /></summary>
-        <dl>{[
-          ["Límite", dinero(condicion.limiteCredito, condicion.monedaCredito)],
-          ["Crédito utilizado", dinero(condicion.creditoUtilizado, condicion.monedaCredito)],
-          ["Crédito disponible", dinero(condicion.creditoDisponible, condicion.monedaCredito)],
-          ["Interés compensatorio", porcentajeTasa(condicion.tasaInteres)+" · "+etiquetaTipoTasa(condicion.tipoTasa)+" "+etiquetaPeriodo(condicion.periodoTasa)],
-          ["Capitalización compensatoria", condicion.capitalizacionTasa ? etiquetaPeriodo(condicion.capitalizacionTasa) : "No aplica"],
-          ["Interés moratorio", porcentajeTasa(condicion.tasaMoratoria)+" · "+etiquetaTipoTasa(condicion.tipoTasaMora)+" "+etiquetaPeriodo(condicion.periodoTasaMora)],
-          ["Capitalización moratoria", condicion.capitalizacionMora ? etiquetaPeriodo(condicion.capitalizacionMora) : "No aplica"],
-        ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        <p>Las condiciones aplicadas a compras anteriores pueden ser distintas.</p>
-      </details>
+      <div className="client-condition-groups">
+        {[
+          { titulo: "Calendario y plazo", datos: [
+            ["Día de corte", "Día "+condicion.diaCorte],
+            ["Hora de corte", horaCorta(condicion.horaCorte)],
+            ["Día de pago", "Día "+condicion.diaPago],
+            ["Plazo máximo", condicion.plazoMaximo+" meses"],
+            ["Moneda del crédito", etiquetaMoneda(condicion.monedaCredito)],
+          ] },
+          { titulo: "Interés compensatorio", datos: [
+            ["Tasa pactada", porcentajeTasa(condicion.tasaInteres)],
+            ["Tipo de tasa", etiquetaTipoTasa(condicion.tipoTasa)],
+            ["Periodo", etiquetaPeriodo(condicion.periodoTasa)],
+            ["Capitalización", condicion.tipoTasa === "NOMINAL" ? etiquetaPeriodo(condicion.capitalizacionTasa) : "No aplica"],
+          ] },
+          { titulo: "Interés moratorio", datos: [
+            ["Tasa pactada", porcentajeTasa(condicion.tasaMoratoria)],
+            ["Tipo de tasa", etiquetaTipoTasa(condicion.tipoTasaMora)],
+            ["Periodo", etiquetaPeriodo(condicion.periodoTasaMora)],
+            ["Capitalización", condicion.tipoTasaMora === "NOMINAL" ? etiquetaPeriodo(condicion.capitalizacionMora) : "No aplica"],
+          ] },
+        ].map(({titulo, datos}) => <div className="client-condition-group" key={titulo}>
+          <h4>{titulo}</h4>
+          <dl>{datos.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        </div>)}
+      </div>
+      <p className="client-condition-note">Las condiciones aplicadas a compras anteriores pueden ser distintas.</p>
     </section>}
     <section className="client-panel">
       <div className="client-panel-heading client-between"><div><h3>Últimas compras</h3><p>Hasta tres operaciones recientes</p></div><button className="client-link" onClick={onVerMisCompras}>Ver todas <ArrowRight size={16} aria-hidden="true" /></button></div>

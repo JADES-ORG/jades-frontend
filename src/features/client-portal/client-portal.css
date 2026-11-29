@@ -828,7 +828,8 @@
 .client-menu-label { font-size: 11px; font-weight: 700; }
 .client-button { min-height: 44px; border-radius: 8px; font-size: 13px !important; }
 .client-button.primary:not(:disabled):hover { background: var(--color-jades-hover); }
-.client-filters { gap: 8px; justify-content: flex-start; }
+.client-filters { gap: 12px; justify-content: space-between; }
+.client-filters .client-search { flex: 1 1 240px; min-width: 0; }
 .client-filters .client-search, .client-select select { min-height: 44px; border-radius: 8px; }
 .client-filters .client-search input { font-size: 13px; }
 .client-panel-heading h3 { font-size: 16px; color: var(--client-ink); }
@@ -934,3 +935,23 @@
 .client-faq details p { max-width:800px; }
 @media(max-width:1250px) { .client-overview-grid { grid-template-columns:1fr 1fr; } .client-debt-card { grid-column:1/-1; } }
 @media(max-width:760px) { .client-overview-grid { grid-template-columns:1fr; } .client-debt-card { grid-column:auto; } .client-refresh-button span { display:none; } .client-refresh-button { padding:9px; } .client-breadcrumb { font-size:12px; } .client-payment-detail dl { grid-template-columns:1fr 1fr; } .client-compact-table { min-width:720px; } .client-between { flex-wrap:wrap; } .client-recent-row { padding:12px; } }
+
+.client-store-label { font-size: 12px; font-weight: 600; color: var(--color-jades-on-navy); }
+.client-store-filter button { min-height: 44px; border-radius: 9px; font-weight: 600; }
+.client-store-picker small { line-height: 1.45; }
+.client-condition-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.client-condition-group { min-width: 0; border: 1px solid var(--client-line); border-radius: 10px; padding: 16px; background: #fff; }
+.client-condition-group h4 { font-size: 14px; font-weight: 700; color: var(--client-ink); margin: 0 0 14px; }
+.client-condition-group dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 12px; }
+.client-condition-group dt { font-size: 12px; }
+.client-condition-group dd { font-size: 13px; }
+.client-conditions .client-condition-note { font-size: 12px; line-height: 1.5; margin-top: 14px; }
+.client-schedule-table { min-width: 800px; table-layout: auto; }
+.client-schedule-table th, .client-schedule-table td { padding: 12px 10px; }
+.client-schedule-table td { height: 52px; }
+.client-schedule-table th:first-child, .client-schedule-table td:first-child { width: 56px; min-width: 0; text-align: center; }
+.client-schedule-table th:nth-child(2), .client-schedule-table td:nth-child(2) { width: 115px; }
+.client-schedule-table th:nth-child(n+3):nth-child(-n+7), .client-schedule-table td:nth-child(n+3):nth-child(-n+7) { text-align: right; }
+.client-schedule-table th:last-child, .client-schedule-table td:last-child { width: 120px; text-align: center; padding-right: 10px; }
+@media (max-width: 1150px) { .client-condition-groups { grid-template-columns: 1fr; } .client-condition-group dl { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 640px) { .client-condition-group dl { grid-template-columns: repeat(2,minmax(0,1fr)); } .client-filters .client-search { flex-basis: 100%; } }

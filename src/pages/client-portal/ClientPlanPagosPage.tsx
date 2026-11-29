@@ -184,7 +184,7 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
             </div>
             {plan.cuotas.length ? (
               <div className="client-table-scroll">
-                <table className="client-table">
+                <table className="client-table client-schedule-table">
                   <thead>
                     <tr>
                       <th>N.º</th>
@@ -207,7 +207,7 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
                         <td>{dinero(c.amortizacion, plan.moneda)}</td>
                         <td>{dinero(c.cuota, plan.moneda)}</td>
                         <td>{dinero(c.saldoFinal, plan.moneda)}</td>
-                        <td>{c.estado}</td>
+                        <td><Estado>{({ PAGADO: "Pagado", PAGADA: "Pagado", PENDIENTE: "Pendiente", VENCIDO: "En mora", VENCIDA: "En mora", EN_MORA: "En mora", MORA: "En mora", PROGRAMADA: "Programada", PROGRAMADO: "Programada" } as Record<string, string>)[c.estado.toUpperCase()] ?? c.estado}</Estado></td>
                       </tr>
                     ))}
                   </tbody>

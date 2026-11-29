@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { SelectorFiltro } from "../components/shared/SelectorFiltro";
 import type { ReactNode } from "react";
-import { Home, ShoppingBag, Wallet, CircleHelp, ReceiptText, Store, Menu, LogOut, RefreshCw, ChevronDown } from "lucide-react";
+import { Home, ShoppingBag, Wallet, CircleHelp, ReceiptText, Menu, LogOut, RefreshCw } from "lucide-react";
 import type { TiendaClienteResponse } from "../types/finanzas";
 import { useCuentaCliente } from "../features/client-portal/state";
 import "../features/client-portal/client-portal.css";
@@ -32,13 +33,9 @@ export function ClientPortalLayout({ currentTab, tiendas, idTienda, onSelectTien
     <aside className={"client-sidebar " + (mobileOpen ? "is-open" : "")}>
       <div className="client-brand"><span className="client-logo"><ReceiptText size={21} aria-hidden="true" /></span><div><h1>JADES</h1><p>Portal del cliente</p></div></div>
       <div className="client-store-picker">
-        <label htmlFor="client-store">Establecimiento</label>
-        <div className="client-store-select">
-          <Store size={19} aria-hidden="true" />
-          <select id="client-store" value={idTienda} onChange={e => { onSelectTienda(Number(e.target.value)); setMobileOpen(false); }}>
-            {tiendas.map(t => <option key={t.idTienda} value={t.idTienda}>{t.nombreTienda}{t.estadoTienda === "INACTIVO" ? " · Inactiva" : ""}</option>)}
-          </select>
-          <ChevronDown size={16} aria-hidden="true" />
+        <span className="client-store-label">Establecimiento</span>
+        <div className="client-store-filter">
+          <SelectorFiltro nombre="Establecimiento" valor={String(idTienda)} opciones={tiendas.map(t => [String(t.idTienda), t.nombreTienda + (t.estadoTienda === "INACTIVO" ? " · Inactiva" : "")] as const)} onCambiar={valor => { onSelectTienda(Number(valor)); setMobileOpen(false); }} />
         </div>
         {tiendas.length > 1 && <small>Cambia de establecimiento para consultar otra cuenta.</small>}
         {tienda?.estadoTienda === "INACTIVO" && <small>Establecimiento inactivo · consulta disponible.</small>}
