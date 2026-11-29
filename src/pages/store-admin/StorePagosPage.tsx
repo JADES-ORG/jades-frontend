@@ -119,7 +119,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const esHistorial = estadoFilter === 'PAGADOS';
   const etiquetaFecha = esHistorial || estadoFilter === 'TODOS' ? 'Fecha de pago' : 'Vencimiento';
   const etiquetaTotal = esHistorial ? 'Total pagado' : estadoFilter === 'TODOS' ? 'Importe total' : 'Total a pagar';
-  const claseFiltro = 'min-h-11 w-full appearance-none rounded-lg border border-jades-line bg-white px-3.5 pr-9 text-sm text-jades-ink focus:outline-none focus:border-jades-primary';
+  const claseFiltro = 'h-11 w-full appearance-none rounded-lg border border-jades-line bg-white px-3.5 pr-9 text-sm text-jades-ink focus:outline-none focus:border-jades-primary';
   const filtrosActivos = !!searchTerm || estadoFilter !== 'TODOS' || periodo !== 'TODAS' || moneda !== 'PEN';
 
   function cambiarOrden(campo: CampoOrden) {
@@ -175,53 +175,70 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
       </div>}
 
       <div className="overflow-hidden rounded-[13px] border border-jades-line bg-white">
-        <div className="space-y-3 border-b border-jades-line p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full min-w-0 sm:flex-1 sm:max-w-80">
-              <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-              <input type="text" placeholder="Buscar cliente u obligación" aria-label="Buscar cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="min-h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
+        <div className="space-y-4 border-b border-jades-line p-4 sm:p-5">
+          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(142px,0.48fr)_minmax(180px,0.65fr)_minmax(200px,0.72fr)]">
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="pagos-busqueda" className="block text-xs font-medium text-jades-muted">Buscar</label>
+              <div className="relative">
+                <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+                <input id="pagos-busqueda" type="text" placeholder="Cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
+              </div>
             </div>
-            <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
-              <div className="relative min-w-[130px] flex-1 sm:flex-none">
-                <select aria-label="Moneda" value={moneda} className={claseFiltro + ' sm:w-36'} onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="pagos-moneda" className="block text-xs font-medium text-jades-muted">Moneda</label>
+              <div className="relative">
+                <select id="pagos-moneda" value={moneda} className={claseFiltro} onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
                   <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
                 </select>
                 <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
               </div>
-              <div className="relative min-w-[130px] flex-1 sm:flex-none">
-                <select aria-label="Estado" value={estadoFilter} className={claseFiltro + ' sm:w-36'} onChange={e => { setEstadoFilter(e.target.value as EstadoFiltro); setPagina(1); }}>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="pagos-estado" className="block text-xs font-medium text-jades-muted">Estado</label>
+              <div className="relative">
+                <select id="pagos-estado" value={estadoFilter} className={claseFiltro} onChange={e => { setEstadoFilter(e.target.value as EstadoFiltro); setPagina(1); }}>
                   <option value="TODOS">Todos los estados</option><option value="PENDIENTES">Pendientes</option><option value="MORA">En mora</option><option value="PAGADOS">Pagados</option>
                 </select>
                 <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
               </div>
-              <div className="relative min-w-[160px] flex-1 sm:flex-none">
-                <select aria-label="Periodo" value={periodo} className={claseFiltro + ' sm:w-44'} onChange={e => { setPeriodo(e.target.value as PeriodoFiltro); setPagina(1); }}>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="pagos-periodo" className="block text-xs font-medium text-jades-muted">Periodo</label>
+              <div className="relative">
+                <select id="pagos-periodo" value={periodo} className={claseFiltro} onChange={e => { setPeriodo(e.target.value as PeriodoFiltro); setPagina(1); }}>
                   <option value="TODAS">Todas las fechas</option><option value="HOY">Hoy</option><option value="PROXIMOS">Próximos 7 días</option><option value="ESTE_MES">Este mes</option><option value="MES">Seleccionar mes</option><option value="RANGO">Rango personalizado</option>
                 </select>
                 <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
               </div>
             </div>
           </div>
-          {periodo === 'MES' && <div className="flex flex-wrap items-end justify-end gap-3 rounded-lg bg-jades-subtle p-3">
-            <label className="min-w-0 flex-1 space-y-1 text-xs font-medium text-jades-muted sm:flex-none">Mes
-              <div className="relative"><select value={mes} className={claseFiltro + ' sm:w-40'} onChange={e => { setMes(e.target.value); setPagina(1); }}>{meses.map((nombre, i) => <option key={nombre} value={String(i + 1).padStart(2, '0')}>{nombre}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2"/></div>
-            </label>
-            <label className="min-w-0 flex-1 space-y-1 text-xs font-medium text-jades-muted sm:flex-none">Año
-              <div className="relative"><select value={anio} className={claseFiltro + ' sm:w-28'} onChange={e => { setAnio(e.target.value); setPagina(1); }}>{opcionesAnio.map(y => <option key={y} value={String(y)}>{y}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2"/></div>
-            </label>
-          </div>}
-          {periodo === 'RANGO' && <div className="flex flex-wrap items-end justify-end gap-3 rounded-lg bg-jades-subtle p-3">
-            <label className="min-w-0 flex-1 space-y-1 text-xs font-medium text-jades-muted sm:flex-none">Desde<input type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1); }} className="block min-h-11 w-full rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink sm:w-44"/></label>
-            <label className="min-w-0 flex-1 space-y-1 text-xs font-medium text-jades-muted sm:flex-none">Hasta<input type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1); }} className="block min-h-11 w-full rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink sm:w-44"/></label>
-            {rangoInvalido && <p role="alert" className="w-full text-right text-xs text-jades-danger">La fecha final debe ser igual o posterior a la inicial.</p>}
-          </div>}
-          {filtrosActivos && <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-jades-muted">{periodo === 'MES' ? meses[Number(mes) - 1] + ' de ' + anio : periodo === 'RANGO' ? (desde ? fecha(desde) : 'Sin fecha inicial') + ' – ' + (hasta ? fecha(hasta) : 'Sin fecha final') : ''}</p>
-            <button type="button" onClick={limpiarFiltros} className="text-xs font-semibold text-jades-primary hover:underline">Limpiar filtros</button>
+          {(periodo === 'MES' || periodo === 'RANGO' || filtrosActivos) && <div className="flex flex-wrap items-end justify-between gap-3 border-t border-jades-line pt-3">
+            {periodo === 'MES' && <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="pagos-mes" className="block text-xs font-medium text-jades-muted">Mes</label>
+                <div className="relative w-44 max-w-full"><select id="pagos-mes" value={mes} className={claseFiltro} onChange={e => { setMes(e.target.value); setPagina(1); }}>{meses.map((nombre, i) => <option key={nombre} value={String(i + 1).padStart(2, '0')}>{nombre}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/></div>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="pagos-anio" className="block text-xs font-medium text-jades-muted">Año</label>
+                <div className="relative w-28 max-w-full"><select id="pagos-anio" value={anio} className={claseFiltro} onChange={e => { setAnio(e.target.value); setPagina(1); }}>{opcionesAnio.map(y => <option key={y} value={String(y)}>{y}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/></div>
+              </div>
+            </div>}
+            {periodo === 'RANGO' && <div className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1.5 text-xs font-medium text-jades-muted">Desde<input type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1); }} className="block h-11 w-44 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
+              <label className="space-y-1.5 text-xs font-medium text-jades-muted">Hasta<input type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1); }} className="block h-11 w-44 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
+              {rangoInvalido && <p role="alert" className="w-full text-xs text-jades-danger">La fecha final debe ser igual o posterior a la inicial.</p>}
+            </div>}
+            <div className="ml-auto flex min-h-11 items-center gap-3">
+              <span className="text-xs text-jades-muted">{total} {total === 1 ? 'resultado' : 'resultados'}</span>
+              <button type="button" onClick={limpiarFiltros} className="rounded-lg border border-jades-line px-3 py-2 text-xs font-semibold text-jades-primary hover:bg-jades-subtle">Limpiar filtros</button>
+            </div>
           </div>}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full min-w-[1120px] table-fixed text-left text-[13px]">
+            <colgroup>
+              <col className="w-[20%]"/><col className="w-[13%]"/><col className="w-[10%]"/><col className="w-[9%]"/><col className="w-[8%]"/><col className="w-[13%]"/><col className="w-[10%]"/><col className="w-[17%]"/>
+            </colgroup>
             <thead className="border-b border-jades-line bg-jades-subtle text-[10px] font-bold uppercase tracking-wider text-jades-muted">
               <tr>
                 <th scope="col" className="px-6 py-3">Cliente / obligación</th>
@@ -230,30 +247,28 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
                 <th scope="col" className="px-4 py-3">Interés</th>
                 <th scope="col" className="px-4 py-3">Mora</th>
                 {cabeceraOrden('total', etiquetaTotal)}
-                <th scope="col" className="px-4 py-3">Estado</th>
+                <th scope="col" className="px-3 py-3">Estado</th>
                 <th scope="col" className="px-6 py-3 text-right">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-jades-line text-slate-700">
               {visibles.map(fila => {
                 const item = fila.dato;
-                const pagado = fila.tipo === 'pagado';
                 return <tr key={fila.clave} className="transition hover:bg-jades-subtle">
                   <td className="px-6 py-4"><p className="break-words font-bold text-jades-ink">{item.cliente}</p><p className="mt-0.5 text-[11px] text-jades-muted">{item.obligacion}</p></td>
-                  <td className="whitespace-nowrap px-4 py-4 text-jades-muted">
+                  <td className="px-4 py-4 text-jades-muted">
                     {fecha(fila.fechaReferencia)}
-                    {estadoFilter === 'TODOS' && <span className="mt-0.5 block text-[11px]">{pagado ? 'Pago realizado' : 'Vencimiento'}</span>}
                     {fila.tipo === 'pagado' && fila.dato.fechaPagoEfectivo.includes('T') && <span className="mt-0.5 block text-[11px]">{fila.dato.fechaPagoEfectivo.split('T')[1]?.slice(0, 5)} h</span>}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-4 font-medium tabular-nums">{dinero(item.capital, item.moneda)}</td>
-                  <td className="whitespace-nowrap px-4 py-4 font-medium tabular-nums">{dinero(item.interesCompensatorio, item.moneda)}</td>
-                  <td className="whitespace-nowrap px-4 py-4 font-medium tabular-nums">{dinero(fila.tipo === 'pagado' ? fila.dato.mora : fila.dato.moraPendiente, item.moneda)}</td>
-                  <td className="whitespace-nowrap px-4 py-4 font-bold tabular-nums text-jades-ink">{dinero(fila.total, item.moneda)}</td>
-                  <td className="px-4 py-4"><EstadoBadge estado={fila.tipo === 'pagado' ? 'Pagado' : fila.dato.estado === 'En mora' ? 'En mora' : 'Pendiente'}/></td>
+                  <td className="break-words px-4 py-4 font-medium tabular-nums">{dinero(item.capital, item.moneda)}</td>
+                  <td className="break-words px-4 py-4 font-medium tabular-nums">{dinero(item.interesCompensatorio, item.moneda)}</td>
+                  <td className="break-words px-4 py-4 font-medium tabular-nums">{dinero(fila.tipo === 'pagado' ? fila.dato.mora : fila.dato.moraPendiente, item.moneda)}</td>
+                  <td className="break-words px-4 py-4 font-bold tabular-nums text-jades-ink">{dinero(fila.total, item.moneda)}</td>
+                  <td className="px-3 py-4"><EstadoBadge estado={fila.tipo === 'pagado' ? 'Pagado' : fila.dato.estado === 'En mora' ? 'En mora' : 'Pendiente'}/></td>
                   <td className="px-6 py-4 text-right">
-                    {fila.tipo === 'pagado' ? <button type="button" className="min-h-11 whitespace-nowrap rounded-lg border border-jades-line px-4 text-sm font-semibold hover:bg-jades-subtle" onClick={() => setDetalle(fila.dato)}>Ver detalle</button>
-                      : fila.dato.gestionable ? <button type="button" className="min-h-11 whitespace-nowrap rounded-lg border border-jades-line px-4 text-sm font-semibold hover:bg-jades-subtle" onClick={() => setSeleccionada(fila.dato)}>Gestionar pago</button>
-                      : <span className="text-xs text-jades-muted">{fila.dato.inicioCobro > hoy.slice(0, 7) ? 'Disponible desde ' + fecha(fila.dato.inicioCobro + '-01').split(' ').slice(1).join(' ') : 'Paga primero la cuota pendiente más antigua'}</span>}
+                    {fila.tipo === 'pagado' ? <button type="button" className="min-h-11 w-full max-w-[144px] rounded-lg border border-jades-line px-2 text-sm font-semibold hover:bg-jades-subtle" onClick={() => setDetalle(fila.dato)}>Ver detalle</button>
+                      : fila.dato.gestionable ? <button type="button" className="min-h-11 w-full max-w-[144px] rounded-lg border border-jades-line px-2 text-sm font-semibold hover:bg-jades-subtle" onClick={() => setSeleccionada(fila.dato)}>Gestionar pago</button>
+                      : <span className="block break-words text-xs leading-relaxed text-jades-muted">{fila.dato.inicioCobro > hoy.slice(0, 7) ? 'Disponible desde ' + fecha(fila.dato.inicioCobro + '-01').split(' ').slice(1).join(' ') : 'Paga primero la cuota pendiente más antigua'}</span>}
                   </td>
                 </tr>;
               })}
