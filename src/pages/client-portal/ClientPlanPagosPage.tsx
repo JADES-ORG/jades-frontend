@@ -100,7 +100,7 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
         {detalleActual?.error && !productosPagados ? <p role="alert">{detalleActual.error}</p>
           : productos?.length ? <ul className="divide-y divide-jades-line">
             {productos.map(producto => <li className="flex flex-wrap justify-between gap-3 py-3 text-sm tabular-nums" key={producto.idProducto}>
-              <span>{producto.cantidad} × {producto.nombreProducto}</span><strong>{dinero(producto.subtotal, compra.moneda)}</strong>
+              <span>{producto.cantidad} × {producto.nombreProducto} <small className="client-unit-price">· {dinero(producto.precioUnitario, compra.moneda)} c/u</small></span><strong>{dinero(producto.subtotal, compra.moneda)}</strong>
             </li>)}
           </ul> : <p>{ciclo && !detalleActual ? 'Consultando detalle…' : 'Esta compra no tiene un detalle disponible en el corte.'}</p>}
       </section>}

@@ -610,7 +610,7 @@ export function App() {
 
   // El portal gestiona su propia navegación y cuenta; la autorización sigue en App y el servidor.
   if (currentUser?.rol !== 'CLIENTE') return null;
-  return <ClientPortal key={currentUser.id} onLogout={handleLogout} />;
+  return <ClientPortal key={currentUser.id} usuario={currentUser} onLogout={handleLogout} />;
 }
 
 export default App;
