@@ -59,7 +59,6 @@ interface PortalTiendaProps {
 function PortalTienda({ tiendas, idTienda, onSelectTienda, onLogout }: PortalTiendaProps) {
   const [tab, setTab] = useState<ClientTab>("resumen");
   const [idVenta, setIdVenta] = useState<number | null>(null);
-  const [busqueda, setBusqueda] = useState("");
   const navigate = (next: ClientTab) => {
     setTab(next);
     setIdVenta(null);
@@ -76,8 +75,6 @@ function PortalTienda({ tiendas, idTienda, onSelectTienda, onLogout }: PortalTie
         currentTab={tab}
         onSelectTab={navigate}
         onLogout={onLogout}
-        busqueda={busqueda}
-        onBuscar={setBusqueda}
         planAbierto={idVenta != null}
       >
         <CuentaBoundary>
@@ -90,14 +87,11 @@ function PortalTienda({ tiendas, idTienda, onSelectTienda, onLogout }: PortalTie
           ) : tab === "resumen" ? (
             <ClientDashboardPage
               onVerPlan={verPlan}
-              tiendas={tiendas}
-              idTienda={idTienda}
-              onSelectTienda={onSelectTienda}
               onVerMisCompras={() => navigate("compras")}
-              busqueda={busqueda}
+              onVerMisPagos={() => navigate("pagos")}
             />
           ) : tab === "compras" ? (
-            <ClientComprasPage onVerPlan={verPlan} busqueda={busqueda} />
+            <ClientComprasPage onVerPlan={verPlan} />
           ) : tab === "pagos" ? (
             <ClientPagosPage />
           ) : (

@@ -71,7 +71,7 @@ export function estadoObligacion(o: ObligacionCuentaCorriente, hoy = hoyLima()):
   if (o.importePendiente <= 0) return "Pagado";
   if (o.vencida || o.fechaVencimiento < hoy) return "En mora";
   if (o.fechaVencimiento === hoy) return "Vence hoy";
-  return o.numeroCuota === 1 ? "Programada" : "Próxima";
+  return "Próxima";
 }
 export function capitalCompra(
   cuenta: CuentaCorrienteResponse,

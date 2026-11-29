@@ -1,142 +1,78 @@
-import type { TiendaClienteResponse } from "../../types/finanzas";
+import { ArrowRight, Wallet, CreditCard, CalendarClock, CalendarRange, ShoppingBag, ChevronDown } from "lucide-react";
 import { etiquetaPeriodo, etiquetaTipoTasa, horaCorta, porcentajeTasa } from "../../features/clientes/model";
 import { useCuentaCliente } from "../../features/client-portal/state";
-import {
-  capitalPorMoneda,
-  coincide,
-  dinero,
-  estadoObligacion,
-  fecha,
-  pendientes,
-} from "../../features/client-portal/model";
-import {
-  Aviso,
-  ComprasTable,
-  Empty,
-  Estado,
-} from "../../features/client-portal/ui";
+import { capitalPorMoneda, dinero, estadoObligacion, estadoCompra, fecha, pendientes, codigo } from "../../features/client-portal/model";
+import { Aviso, Empty, Estado } from "../../features/client-portal/ui";
 
 interface Props {
   onVerPlan: (idVenta: number) => void;
   onVerMisCompras: () => void;
-  busqueda?: string;
-  tiendas: TiendaClienteResponse[];
-  idTienda: number;
-  onSelectTienda: (id: number) => void;
+  onVerMisPagos: () => void;
 }
-export function ClientDashboardPage({
-  onVerPlan,
-  onVerMisCompras,
-  busqueda = "",
-  tiendas,
-  idTienda,
-  onSelectTienda,
-}: Props) {
+export function ClientDashboardPage({ onVerPlan, onVerMisCompras, onVerMisPagos }: Props) {
   const { cuenta } = useCuentaCliente();
   if (!cuenta) return null;
   const condicion = cuenta.condicionCrediticia;
-  const siguiente = pendientes(cuenta)[0];
+  const obligaciones = pendientes(cuenta);
+  const vencidas = obligaciones.filter(o => estadoObligacion(o) === "En mora");
+  const siguiente = obligaciones[0];
   const capitales = capitalPorMoneda(cuenta);
-  return (
-    <div className="client-sections">
-      <div className="client-heading">
-        <h2>Hola, {cuenta.nombreCliente.trim().split(/\s+/)[0]}</h2>
-        <p>Aquí puedes revisar tus compras y próximos pagos.</p>
+  const deuda = new Map<string, number>();
+  obligaciones.forEach(o => deuda.set(o.moneda, (deuda.get(o.moneda) ?? 0) + o.importePendiente));
+  const sinPlan = cuenta.compras.some(c => estadoCompra(cuenta, c) === "Sin plan");
+  const recientes = [...cuenta.compras].sort((a,b) => b.fechaCompra.localeCompare(a.fechaCompra) || b.idVenta-a.idVenta).slice(0, 3);
+  const utilizado = condicion && condicion.limiteCredito > 0 ? condicion.creditoUtilizado / condicion.limiteCredito * 100 : null;
+  return <div className="client-sections">
+    <div className="client-heading"><h2>Hola, {cuenta.nombreCliente.trim().split(/\s+/)[0]}</h2><p>Consulta el estado de tu cuenta de crédito.</p></div>
+    <section className="client-overview-grid" aria-label="Resumen de tu cuenta">
+      <div className="client-debt-card">
+        <div className="client-metric-heading"><span>Deuda pendiente registrada</span><Wallet size={23} aria-hidden="true" /></div>
+        {deuda.size ? [...deuda].map(([moneda, monto]) => <h3 key={moneda}>{dinero(monto, moneda)}</h3>) : <h3>{sinPlan ? "Por confirmar" : "Sin pagos pendientes"}</h3>}
+        <div className="client-debt-breakdown"><span>Capital pendiente</span><div>{capitales.length ? capitales.map(([moneda,monto]) => <strong key={moneda}>{monto == null ? "Por confirmar ("+moneda+")" : dinero(monto,moneda)}</strong>) : "—"}</div></div>
+        <small>Incluye los importes de obligaciones pendientes registrados; no es una liquidación anticipada.</small>
       </div>
-      <section className="client-hero" aria-label="Resumen de tu cuenta">
-        <div>
-          <p>Capital pendiente</p>
-          {capitales.length ? (
-            capitales.map(([moneda, monto]) => (
-              <h3 key={moneda}>
-                {monto == null
-                  ? `Saldo por confirmar (${moneda})`
-                  : dinero(monto, moneda)}
-              </h3>
-            ))
-          ) : (
-            <h3>Sin deuda registrada</h3>
-          )}
-          {condicion && <small>Crédito disponible: {dinero(condicion.creditoDisponible, condicion.monedaCredito)}</small>}
-          {cuenta.compras.some(
-            (c) =>
-              !cuenta.obligaciones.some((o) => o.idVenta === c.idVenta) &&
-              c.estado === "VIGENTE",
-          ) && (
-            <small>
-              Algunas compras todavía no tienen un plan de pagos. Consulta con tu negocio para confirmar el saldo.
-            </small>
-          )}
+      <div className="client-stat client-overview-card">
+        <span className="client-stat-icon"><CreditCard size={21} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1"><p>Crédito disponible</p><h3>{condicion ? dinero(condicion.creditoDisponible, condicion.monedaCredito) : "Sin condiciones"}</h3>
+          {condicion && <><small>Límite: {dinero(condicion.limiteCredito, condicion.monedaCredito)}</small>
+          {utilizado != null && <><div className="client-credit-track" role="progressbar" aria-label="Crédito utilizado" aria-valuenow={Math.min(100,Math.max(0,utilizado))}><span style={{width: Math.min(100,Math.max(0,utilizado))+"%"}} /></div><small>{utilizado.toFixed(1)}% utilizado</small></>}</>}
         </div>
-        <div>
-          <p>
-            Próximo pago
-            {siguiente ? ` · ${fecha(siguiente.fechaVencimiento)}` : ""}
-          </p>
-          <h3>
-            {siguiente
-              ? dinero(siguiente.importePendiente, siguiente.moneda)
-              : "Sin pagos pendientes"}
-          </h3>
-          {siguiente && <Estado>{estadoObligacion(siguiente)}</Estado>}
+      </div>
+      <div className="client-stat client-overview-card">
+        <span className={"client-stat-icon " + (vencidas.length ? "client-alert-icon" : "")}><CalendarClock size={21} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1"><p>{vencidas.length ? "Obligación vencida más antigua" : "Próximo pago"}</p><h3>{siguiente ? dinero(siguiente.importePendiente,siguiente.moneda) : "Sin pagos pendientes"}</h3>
+          {siguiente && <div className="client-inline-meta"><Estado>{estadoObligacion(siguiente)}</Estado><small>{fecha(siguiente.fechaVencimiento)}</small></div>}
+          {vencidas.length > 0 && <small>{vencidas.length} obligaciones vencidas</small>}
+          <button className="client-link" onClick={onVerMisPagos}>Consultar mis pagos <ArrowRight size={15} aria-hidden="true" /></button>
         </div>
-        <button className="client-button" onClick={onVerMisCompras}>
-          Ver mis compras
-        </button>
-      </section>
-      <section className="client-panel">
-        <div className="client-panel-heading"><h3>Mis establecimientos</h3></div>
-        <div className="client-table-scroll"><table className="client-table">
-          <thead><tr><th>Establecimiento</th><th>Estado</th><th>Pendientes</th><th>Moneda</th><th>Importe pendiente</th><th>Cuenta</th></tr></thead>
-          <tbody>{tiendas.map(tienda => {
-            const actual = tienda.idTienda === idTienda;
-            return <tr key={tienda.idTienda}>
-              <td><strong>{tienda.nombreTienda}</strong></td>
-              <td><Estado>{tienda.estadoTienda === 'ACTIVO' ? 'Activa' : 'Inactiva'}</Estado></td>
-              <td>{actual ? cuenta.resumen.cuotasPendientes : tienda.cuotasPendientes}</td>
-              <td>{tienda.monedaCredito ?? '—'}</td>
-              <td>{tienda.monedaCredito ? dinero(actual ? cuenta.resumen.totalPendienteRegistrado : tienda.totalPendiente, tienda.monedaCredito) : '—'}</td>
-              <td>{actual ? <span aria-current="true" className="client-status success">Cuenta abierta</span> : <button type="button" className="client-button" aria-label={`Ver cuenta de ${tienda.nombreTienda}`} onClick={() => onSelectTienda(tienda.idTienda)}>Ver cuenta</button>}</td>
-            </tr>;
-          })}</tbody>
-        </table></div>
-      </section>
-      {condicion && <section className="client-panel client-detail">
-        <h3>Condiciones vigentes</h3>
-        <dl>
-          {[
-            ['Límite', dinero(condicion.limiteCredito, condicion.monedaCredito)],
-            ['Crédito utilizado', dinero(condicion.creditoUtilizado, condicion.monedaCredito)],
-            ['Crédito disponible', dinero(condicion.creditoDisponible, condicion.monedaCredito)],
-            ['Plazo máximo', `${condicion.plazoMaximo} meses`],
-            ['Corte mensual', `Día ${condicion.diaCorte} · ${horaCorta(condicion.horaCorte)}`],
-            ['Pago mensual', `Día ${condicion.diaPago}`],
-            ['Interés compensatorio', `${porcentajeTasa(condicion.tasaInteres)} · ${etiquetaTipoTasa(condicion.tipoTasa)} ${etiquetaPeriodo(condicion.periodoTasa)}`],
-            ['Capitalización compensatoria', condicion.capitalizacionTasa ? etiquetaPeriodo(condicion.capitalizacionTasa) : 'No aplica'],
-            ['Interés moratorio', `${porcentajeTasa(condicion.tasaMoratoria)} · ${etiquetaTipoTasa(condicion.tipoTasaMora)} ${etiquetaPeriodo(condicion.periodoTasaMora)}`],
-            ['Capitalización moratoria', condicion.capitalizacionMora ? etiquetaPeriodo(condicion.capitalizacionMora) : 'No aplica'],
-          ].map(([etiqueta, valor]) => <div key={etiqueta}><dt>{etiqueta}</dt><dd>{valor}</dd></div>)}
-        </dl>
-      </section>}
-      <section className="client-panel">
-        <div className="client-panel-heading">
-          <h3>Mis compras a crédito</h3>
-          <p>Operaciones activas y pagadas · {cuenta.comercio}</p>
-        </div>
-        {cuenta.compras.length ? (
-          <ComprasTable
-            cuenta={cuenta}
-            compras={cuenta.compras.filter((c) => coincide(c, busqueda))}
-            onVerPlan={onVerPlan}
-            resumen
-          />
-        ) : (
-          <Empty>Aún no tienes compras registradas en {cuenta.comercio}.</Empty>
-        )}
-      </section>
-      <Aviso>
-        Vista de consulta. Los pagos se registran únicamente desde el negocio.
-      </Aviso>
-    </div>
-  );
+      </div>
+    </section>
+    {sinPlan && <Aviso>Algunas compras no tienen un plan registrado. Consulta con el establecimiento para confirmar su saldo.</Aviso>}
+    {condicion && <section className="client-panel client-detail client-conditions">
+      <div className="client-section-title"><CalendarRange size={21} aria-hidden="true" /><h3>Condiciones vigentes de mi crédito</h3></div>
+      <dl>{[
+        ["Fecha de corte", "Día "+condicion.diaCorte+" · "+horaCorta(condicion.horaCorte)],
+        ["Fecha de pago", "Día "+condicion.diaPago],
+        ["Plazo máximo", condicion.plazoMaximo+" meses"],
+      ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <details className="client-expand"><summary>Consultar tasas y condiciones completas <ChevronDown size={17} aria-hidden="true" /></summary>
+        <dl>{[
+          ["Límite", dinero(condicion.limiteCredito, condicion.monedaCredito)],
+          ["Crédito utilizado", dinero(condicion.creditoUtilizado, condicion.monedaCredito)],
+          ["Crédito disponible", dinero(condicion.creditoDisponible, condicion.monedaCredito)],
+          ["Interés compensatorio", porcentajeTasa(condicion.tasaInteres)+" · "+etiquetaTipoTasa(condicion.tipoTasa)+" "+etiquetaPeriodo(condicion.periodoTasa)],
+          ["Capitalización compensatoria", condicion.capitalizacionTasa ? etiquetaPeriodo(condicion.capitalizacionTasa) : "No aplica"],
+          ["Interés moratorio", porcentajeTasa(condicion.tasaMoratoria)+" · "+etiquetaTipoTasa(condicion.tipoTasaMora)+" "+etiquetaPeriodo(condicion.periodoTasaMora)],
+          ["Capitalización moratoria", condicion.capitalizacionMora ? etiquetaPeriodo(condicion.capitalizacionMora) : "No aplica"],
+        ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        <p>Las condiciones aplicadas a compras anteriores pueden ser distintas.</p>
+      </details>
+    </section>}
+    <section className="client-panel">
+      <div className="client-panel-heading client-between"><div><h3>Últimas compras</h3><p>Hasta tres operaciones recientes</p></div><button className="client-link" onClick={onVerMisCompras}>Ver todas <ArrowRight size={16} aria-hidden="true" /></button></div>
+      {recientes.length ? recientes.map(c => <button key={c.idVenta} className="client-recent-row" onClick={() => onVerPlan(c.idVenta)}>
+        <span className="client-stat-icon"><ShoppingBag size={19} aria-hidden="true" /></span><span className="client-recent-main"><strong>{codigo(c)}</strong><small>{fecha(c.fechaCompra)}</small></span><span className="client-recent-amount"><strong>{dinero(c.total,c.moneda)}</strong><Estado>{estadoCompra(cuenta,c)}</Estado></span><ArrowRight size={17} aria-hidden="true" />
+      </button>) : <Empty>Aún no tienes compras registradas.</Empty>}
+    </section>
+  </div>;
 }

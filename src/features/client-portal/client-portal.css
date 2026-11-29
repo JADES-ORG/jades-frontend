@@ -859,3 +859,78 @@
   .client-filters .client-select { min-width: 0; max-width: 100%; }
   .client-pagination { justify-content: center; }
 }
+
+.client-sidebar .client-brand { margin-bottom: 12px; }
+.client-store-picker { display: grid; gap: 7px; margin: 10px 0 0; }
+.client-store-picker label { font-size: 12px; font-weight: 600; color: var(--color-jades-on-navy); }
+.client-store-picker small { font-size: 11px; color: var(--color-jades-on-navy); }
+.client-store-select { display:flex; align-items:center; gap:8px; padding:10px; border:1px solid #ffffff35; border-radius:10px; background:var(--color-jades-navy-soft); }
+.client-store-select select { appearance:none; background:transparent; border:0; color:white; width:100%; min-width:0; text-overflow:ellipsis; font-weight:600; }
+.client-store-select option { color:var(--client-ink); background:white; }
+.client-store-select svg { flex-shrink:0; }
+.client-menu-label { margin-top:28px; margin-bottom:5px; }
+.client-profile { border-radius:9px; }
+.client-profile button { display:flex; align-items:center; gap:5px; }
+.client-topbar { justify-content:space-between; }
+.client-breadcrumb { display:flex; flex:1; min-width:0; flex-wrap:wrap; align-items:center; gap:8px; color:var(--client-muted); }
+.client-breadcrumb strong { color:var(--client-ink); }
+.client-refresh-button { gap:8px; }
+.client-heading { min-height:0; }
+.client-overview-grid { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:14px; }
+.client-debt-card { border-radius:14px; background:var(--client-navy); color:#fff; padding:22px; min-width:0; }
+.client-metric-heading,.client-debt-breakdown,.client-inline-meta,.client-section-title,.client-between { display:flex; align-items:center; gap:10px; }
+.client-metric-heading,.client-debt-breakdown,.client-between { justify-content:space-between; }
+.client-metric-heading { color:#cce8df; font-size:13px; }
+.client-debt-card h3 { font-size:27px; font-weight:700; margin:8px 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.client-debt-breakdown { border-top:1px solid #ffffff30; margin-top:12px; padding-top:12px; color:#e4f4ed; font-size:12px; flex-wrap:wrap; }
+.client-debt-breakdown strong { display:block; color:white; }
+.client-debt-card small { display:block; color:#cce8df; font-size:11px; margin-top:10px; }
+.client-overview-card { min-height:175px; padding:18px; }
+.client-overview-card h3 { margin:4px 0; }
+.client-overview-card small { display:block; }
+.client-alert-icon { background:var(--color-jades-danger-bg); color:var(--color-jades-danger); }
+.client-stat-icon { color:var(--client-primary); }
+.client-alert-icon.client-stat-icon { color:var(--color-jades-danger); }
+.client-credit-track { background:var(--client-soft); border-radius:20px; height:8px; overflow:hidden; margin:12px 0 5px; }
+.client-credit-track span { display:block; height:100%; background:var(--client-primary); border-radius:20px; }
+.client-inline-meta { flex-wrap:wrap; margin:5px 0; }
+.client-link { display:inline-flex; align-items:center; gap:6px; border:0; background:transparent; padding:5px 0; color:var(--client-primary); font-weight:600!important; text-align:left; }
+.client-link:hover { text-decoration:underline; }
+.client-section-title { margin-bottom:18px; color:var(--client-primary); }
+.client-section-title h3 { margin:0; color:var(--client-ink); }
+.client-expand { margin-top:18px; border-top:1px solid var(--client-line); padding-top:12px; }
+.client-expand summary,.client-faq summary { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; font-weight:600; list-style:none; }
+.client-expand summary { color:var(--client-primary); }
+.client-expand[open] summary,.client-faq details[open] summary { margin-bottom:14px; }
+.client-expand[open] summary svg,.client-faq details[open] summary svg { transform:rotate(180deg); }
+.client-expand p { margin-top:14px; color:var(--client-muted); }
+.client-recent-row { width:100%; display:flex; gap:12px; align-items:center; text-align:left; padding:12px 20px; border-top:1px solid var(--client-line); }
+.client-recent-row:hover { background:#f6faf8; }
+.client-recent-main { flex:1; min-width:0; }
+.client-recent-main strong,.client-recent-main small { display:block; }
+.client-recent-main small { color:var(--client-muted); }
+.client-recent-amount { display:grid; justify-items:end; gap:4px; }
+.client-compact-table td { height:56px; padding:10px 14px; }
+.client-compact-table th { padding:10px 14px; }
+.client-compact-table td:first-child { min-width:155px; }
+.client-compact-table td:last-child { text-align:left; }
+.client-compact-table .client-button { min-height:36px; padding:6px 12px; gap:5px; }
+.client-tabs { display:flex; gap:18px; padding:0 18px; border-bottom:1px solid var(--client-line); overflow-x:auto; }
+.client-tabs button { display:flex; align-items:center; gap:7px; min-height:54px; border-bottom:3px solid transparent; color:var(--client-muted); font-weight:600; white-space:nowrap; }
+.client-tabs button.active { color:var(--client-primary); border-color:var(--client-primary); }
+.client-tabs button span { padding:2px 7px; border-radius:10px; background:var(--client-soft); font-size:11px; }
+.client-payment-note { color:var(--client-muted); padding:0 18px 12px; font-size:12px; }
+.client-payment-group h3 { padding:12px 18px; font-size:14px; font-weight:600; border-top:1px solid var(--client-line); }
+.client-payment-detail td { background:#f5faf7; text-align:left!important; white-space:normal; padding:18px!important; }
+.client-payment-detail dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.client-payment-detail dt { color:var(--client-muted); font-size:12px; }
+.client-payment-detail dd { font-weight:600; margin:3px 0 0; }
+.client-paid-products { margin-top:14px; padding-top:12px; border-top:1px solid var(--client-line); }
+.client-paid-products div { display:flex; justify-content:space-between; gap:12px; padding:5px 0; }
+.client-help .client-help-shortcut { min-height:0; }
+.client-help .client-heading h2 { font-size:26px; }
+.client-faq details { padding:18px 20px; border-top:1px solid var(--client-line); }
+.client-faq summary { font-size:14px; color:var(--client-ink); }
+.client-faq details p { max-width:800px; }
+@media(max-width:1250px) { .client-overview-grid { grid-template-columns:1fr 1fr; } .client-debt-card { grid-column:1/-1; } }
+@media(max-width:760px) { .client-overview-grid { grid-template-columns:1fr; } .client-debt-card { grid-column:auto; } .client-refresh-button span { display:none; } .client-refresh-button { padding:9px; } .client-breadcrumb { font-size:12px; } .client-payment-detail dl { grid-template-columns:1fr 1fr; } .client-compact-table { min-width:720px; } .client-between { flex-wrap:wrap; } .client-recent-row { padding:12px; } }

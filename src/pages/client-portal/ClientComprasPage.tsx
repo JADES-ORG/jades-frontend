@@ -6,9 +6,8 @@ import { ComprasTable, FigmaIcon } from "../../features/client-portal/ui";
 
 interface Props {
   onVerPlan: (idVenta: number) => void;
-  busqueda?: string;
 }
-export function ClientComprasPage({ onVerPlan, busqueda = "" }: Props) {
+export function ClientComprasPage({ onVerPlan }: Props) {
   const { cuenta } = useCuentaCliente();
   const [query, setQuery] = useState("");
   const [estado, setEstado] = useState("Todas");
@@ -16,9 +15,8 @@ export function ClientComprasPage({ onVerPlan, busqueda = "" }: Props) {
   const compras = cuenta.compras.filter(
     (c) =>
       coincide(c, query) &&
-      coincide(c, busqueda) &&
       (estado === "Todas" || estadoCompra(cuenta, c) === estado),
-  );
+  ).sort((a,b) => b.fechaCompra.localeCompare(a.fechaCompra) || b.idVenta-a.idVenta);
   return (
     <div className="client-sections">
       <div className="client-heading">
@@ -31,15 +29,15 @@ export function ClientComprasPage({ onVerPlan, busqueda = "" }: Props) {
             <FigmaIcon frame="14-146" name="imgIconoSearch" />
             <input
               aria-label="Buscar compra"
-              placeholder="Buscar compra"
+              placeholder="Buscar por código o fecha"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la compra" valor={estado} opciones={[["Todas", "Todas las obligaciones"], ["Pendiente", "Pendiente"], ["En mora", "En mora"], ["Pagado", "Pagado"], ["Sin plan", "Sin plan"], ["Anulada", "Anulada"]]} onCambiar={setEstado}/></div>
+          <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la compra" valor={estado} opciones={[["Todas", "Todos los estados"], ["Pendiente", "Pendiente"], ["En mora", "En mora"], ["Pagado", "Pagado"], ["Sin plan", "Sin plan"], ["Anulada", "Anulada"]]} onCambiar={setEstado}/></div>
         </div>
         <ComprasTable
-          key={`${query}:${busqueda}:${estado}`}
+          key={`${query}:${estado}`}
           cuenta={cuenta}
           compras={compras}
           onVerPlan={onVerPlan}

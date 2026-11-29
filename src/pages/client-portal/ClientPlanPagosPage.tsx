@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
 import type { CronogramaResponse, PagoUnicoResponse } from "../../types/finanzas";
 import { consultarCronograma, consultarMiCorte, consultarPagoUnico } from "../../api/finanzas";
 import { obtenerMensajeError } from "../../api/errores";
@@ -9,9 +10,11 @@ import {
   dinero,
   fecha,
   porcentaje,
+  cuotasDe,
+  estadoCompra,
 } from "../../features/client-portal/model";
 import type { DetalleVentaResponse } from "../../types/ventas";
-import { Aviso, Empty, FigmaIcon } from "../../features/client-portal/ui";
+import { Aviso, Empty, FigmaIcon, Estado } from "../../features/client-portal/ui";
 
 interface Props {
   idVenta: number;
@@ -79,12 +82,27 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
     );
   return (
     <div className="client-sections">
+      <button className="client-link self-start" onClick={onBackToCompras}><ArrowLeft size={17} aria-hidden="true" /> Volver a mis compras</button>
       <div className="client-heading">
-        <h2>{unico ? "Detalle de pago único" : "Plan de pagos"}</h2>
+        <h2>Detalle de compra</h2>
         <p>
-          Compra #{compra.idVenta} · {codigo(compra)} · {cuenta.comercio}
+          {codigo(compra)} · {fecha(compra.fechaCompra)} · {unico ? "Pago único" : "Pago en cuotas"}
         </p>
       </div>
+      <section className="client-panel client-detail"><dl>
+        <div><dt>Monto original de compra</dt><dd>{dinero(compra.total,compra.moneda)}</dd></div>
+        <div><dt>Importe pendiente registrado</dt><dd>{cuotasDe(cuenta,idVenta).length ? dinero(cuotasDe(cuenta,idVenta).filter(o => o.importePendiente > 0).reduce((s,o) => s+o.importePendiente,0),compra.moneda) : estadoCompra(cuenta,compra) === "Pagado" || estadoCompra(cuenta,compra) === "Anulada" ? dinero(0,compra.moneda) : "Por confirmar"}</dd></div>
+        <div><dt>Estado de la compra</dt><dd><Estado>{estadoCompra(cuenta,compra)}</Estado></dd></div>
+      </dl></section>
+      {!loading && !error && <section className="client-panel client-detail">
+        <div className="client-section-title"><ShoppingBag size={21} aria-hidden="true" /><h3>Productos y servicios adquiridos</h3></div>
+        {detalleActual?.error && !productosPagados ? <p role="alert">{detalleActual.error}</p>
+          : productos?.length ? <ul className="divide-y divide-jades-line">
+            {productos.map(producto => <li className="flex flex-wrap justify-between gap-3 py-3 text-sm tabular-nums" key={producto.idProducto}>
+              <span>{producto.cantidad} × {producto.nombreProducto}</span><strong>{dinero(producto.subtotal, compra.moneda)}</strong>
+            </li>)}
+          </ul> : <p>{ciclo && !detalleActual ? 'Consultando detalle…' : 'Esta compra no tiene un detalle disponible en el corte.'}</p>}
+      </section>}
       {loading ? (
         <div className="client-panel client-empty" role="status">
           <span className="client-spinner" />
@@ -144,6 +162,20 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
               </div>
             </div>
           </div>
+          <section className="client-panel client-detail">
+            <h3>Condiciones del financiamiento</h3>
+            <dl>{[
+              ["Capital original", dinero(plan.capitalVenta,plan.moneda)],
+              ["Fecha de corte", fecha(plan.fechaCorte)],
+              ["Fin de gracia", fecha(plan.fechaFinGracia)],
+              ["Días de gracia", plan.diasGracia == null ? "—" : String(plan.diasGracia)],
+              ["Interés de gracia", dinero(plan.interesGracia,plan.moneda)],
+              ["Intereses del financiamiento", dinero(plan.interesesTotales,plan.moneda)],
+              ["Tasa efectiva mensual", porcentaje(plan.tasaEfectivaMensual)],
+              ["Tasa efectiva diaria", porcentaje(plan.tasaEfectivaDiaria)],
+              ["Cuota base", dinero(plan.cuotaBase,plan.moneda)],
+            ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          </section>
           <section className="client-panel">
             <div className="client-panel-heading">
               <h3>Cronograma</h3>
@@ -248,24 +280,10 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
           </section>
         </>
       ) : null}
-      {!loading && !error && <section className="client-panel client-detail">
-        <h3>Productos y servicios adquiridos</h3>
-        {detalleActual?.error && !productosPagados ? <p role="alert">{detalleActual.error}</p>
-          : productos?.length ? <ul className="divide-y divide-jades-line">
-            {productos.map(producto => <li className="flex flex-wrap justify-between gap-3 py-3 text-sm tabular-nums" key={producto.idProducto}>
-              <span>{producto.cantidad} × {producto.nombreProducto}</span><strong>{dinero(producto.subtotal, compra.moneda)}</strong>
-            </li>)}
-          </ul> : <p>{ciclo && !detalleActual ? 'Consultando detalle…' : 'Esta compra no tiene un detalle disponible en el corte.'}</p>}
-      </section>}
       <Aviso>
         Solo consulta. Para efectuar un pago, comunícate con {cuenta.comercio}.
         No se aceptan pagos parciales.
       </Aviso>
-      <div className="client-actions">
-        <button className="client-button" onClick={onBackToCompras}>
-          Volver a mis compras
-        </button>
-      </div>
     </div>
   );
 }
