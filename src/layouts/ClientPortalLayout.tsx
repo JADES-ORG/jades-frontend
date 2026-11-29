@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SelectorFiltro } from "../components/shared/SelectorFiltro";
 import type { ReactNode } from "react";
-import { Home, ShoppingBag, Wallet, CircleHelp, ReceiptText, Menu, LogOut, RefreshCw } from "lucide-react";
+import { Home, ShoppingBag, Wallet, CircleHelp, ReceiptText, Menu, LogOut } from "lucide-react";
 import type { TiendaClienteResponse } from "../types/finanzas";
 import { useCuentaCliente } from "../features/client-portal/state";
 import "../features/client-portal/client-portal.css";
@@ -24,7 +24,7 @@ const nav = [
   { tab: "ayuda", label: "Ayuda", Icono: CircleHelp },
 ] as const;
 export function ClientPortalLayout({ currentTab, tiendas, idTienda, onSelectTienda, onSelectTab, onLogout, children, planAbierto }: Props) {
-  const { cuenta, loading, recargar } = useCuentaCliente();
+  const { cuenta } = useCuentaCliente();
   const [mobileOpen, setMobileOpen] = useState(false);
   const nombre = cuenta?.nombreCliente || "Mi cuenta";
   const iniciales = nombre.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase();
@@ -50,7 +50,6 @@ export function ClientPortalLayout({ currentTab, tiendas, idTienda, onSelectTien
       <header className="client-topbar">
         <button className="client-mobile-menu client-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={() => setMobileOpen(v => !v)}><Menu size={19} aria-hidden="true" /></button>
         <div className="client-breadcrumb"><span>{tienda?.nombreTienda || "Mi cuenta"}</span><span aria-hidden="true">/</span><strong>{planAbierto ? "Detalle de compra" : nav.find(n => n.tab === currentTab)?.label}</strong></div>
-        <button className="client-button client-refresh-button" disabled={loading} onClick={recargar} aria-label="Actualizar cuenta"><RefreshCw size={16} aria-hidden="true" /><span>{loading ? "Actualizando…" : "Actualizar cuenta"}</span></button>
       </header>
       <main className="client-content" id="contenido-cliente">{children}</main>
     </div>

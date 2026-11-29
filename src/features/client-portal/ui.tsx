@@ -85,15 +85,15 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="client-empty">{children}</div>;
 }
 export function CuentaBoundary({ children }: { children: ReactNode }) {
-  const { loading, error, recargar } = useCuentaCliente();
-  if (loading)
+  const { cuenta, loading, error, recargar } = useCuentaCliente();
+  if (loading && !cuenta)
     return (
       <div className="client-panel client-empty" role="status">
         <span className="client-spinner" />
         Cargando tu cuenta…
       </div>
     );
-  if (error)
+  if (error && !cuenta)
     return (
       <div className="client-panel client-empty" role="alert">
         <h2>No pudimos cargar tu cuenta</h2>
@@ -103,7 +103,7 @@ export function CuentaBoundary({ children }: { children: ReactNode }) {
         </button>
       </div>
     );
-  return children;
+  return <>{error && <div className="client-notice" role="status"><Info size={18} aria-hidden="true" className="shrink-0" /><span>No se pudo actualizar la cuenta. Se muestran los últimos datos disponibles. Se volverá a intentar automáticamente.</span></div>}{children}</>;
 }
 export function ComprasTable({ cuenta, compras, onVerPlan }: {
   cuenta: CuentaCorrienteResponse;
