@@ -12,6 +12,7 @@ export interface CorteItemData {
   fechaCorte: string | null;
   fechaPago: string;
   fechaCompra?: string;
+  fechaEvaluacion?: string;
   fechaPagoEfectivo?: string;
   medioPago?: string;
   diasAtraso?: number;
@@ -47,6 +48,7 @@ export function DetalleCorteModal({ corte, onClose, titulo = 'Detalle del corte'
     ['Fecha de compra', fecha(corte.fechaCompra)],
     ['Fecha pactada', fecha(corte.fechaPago)],
     ...(corte.fechaCorte ? [['Fecha de corte', fechaConHora(corte.fechaCorte)]] : []),
+    ...(!pagado && corte.fechaEvaluacion ? [['Fecha de evaluación', fecha(corte.fechaEvaluacion)]] : []),
     ...(pagado ? [
       ['Fecha de pago', fecha(corte.fechaPagoEfectivo)],
       ['Hora de pago', horaDetalle(corte.fechaPagoEfectivo)],
