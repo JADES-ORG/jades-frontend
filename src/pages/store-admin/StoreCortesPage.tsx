@@ -79,21 +79,35 @@ function ahoraLima() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date()).replace(' ', 'T');
 }
 
+function normalizarMomento(valor: string) {
+  return valor.length === 16 ? valor + ':00' : valor.slice(0, 19);
+}
+
 function fechasCorte(corte: CorteResponse) {
   return [...new Set([
     ...(corte.fechaCorteActual && corte.horaCorte ? [corte.fechaCorteActual + 'T' + corte.horaCorte] : []),
     ...corte.compras.map(c => c.fechaCorteAsignada),
     ...corte.obligaciones.map(o => o.fechaCorteObligacion),
     ...corte.pagosRegistrados.map(p => p.fechaCorteObligacion),
-  ].filter((d): d is string => !!d && d.slice(0, 7) === corte.ciclo).map(d => d.includes('T') ? (d.length === 16 ? d + ':00' : d.slice(0, 19)) : d))].sort();
+    ...(corte.cierres ?? []).map(c => c.fechaCorte),
+  ].filter((d): d is string => !!d && d.slice(0, 7) === corte.ciclo).map(d => d.includes('T') ? normalizarMomento(d) : d))].sort();
 }
 
 function estadoCorte(corte: CorteResponse, ahora: string) {
   const fechas = fechasCorte(corte);
-  if (fechas.some(f => f.includes('T') && f > ahora)) return 'Preliminar';
   if (!fechas.length) return 'Sin corte del ciclo';
-  if (corte.calendarioIncompleto || fechas.some(f => !f.includes('T'))) return 'Por verificar';
-  return 'Cerrado';
+  if (fechas.some(f => f.includes('T') && f > ahora)) return 'Preliminar';
+  if (corte.calendarioIncompleto || fechas.some(f => !f.includes('T')) || !corte.cierres) return 'Por verificar';
+  const generados = new Set(corte.cierres.filter(c => c.fechaGeneracion).map(c => normalizarMomento(c.fechaCorte)));
+  return fechas.every(f => generados.has(f)) ? 'Cerrado' : 'Pendiente de generación';
+}
+
+function registroGeneracion(corte: CorteResponse) {
+  const fechas = fechasCorte(corte);
+  const generados = (corte.cierres ?? []).filter(c => c.fechaGeneracion && fechas.includes(normalizarMomento(c.fechaCorte)));
+  const ultima = generados.map(c => c.fechaGeneracion!).sort().at(-1);
+  if (!ultima) return '';
+  return (fechas.length > 1 ? generados.length + ' de ' + fechas.length + ' listados generados · Última generación: ' : 'Listado generado: ') + fechaConHora(ultima);
 }
 
 function etiquetaCorte(corte: CorteResponse) {
@@ -156,6 +170,8 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
     filaResumen('Fecha de corte', [fechas.length === 1 ? fechaConHora(fechas[0]) : etiquetaCorte(cliente)]);
     if (fechas.length > 1) fechas.forEach((f, i) => filaResumen('Corte ' + (i + 1), [fechaConHora(f)]));
     filaResumen('Estado del corte', [estadoCorte(cliente, ahoraLima())]);
+    const registro = registroGeneracion(cliente);
+    if (registro) resumen.nota += ' ' + registro + '.';
     filaResumen('Fecha de pago pactada', [cliente.fechaLimitePago ? fecha(cliente.fechaLimitePago) : 'Consultar obligaciones']);
     filaResumen('Situación de cobranza', [], false, 'seccion');
   }
@@ -385,7 +401,10 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
       </section>)}
         </div>
       </section>
-      <p className="text-xs text-jades-muted">El reporte se consulta dinámicamente. Los pagos y la mora se evalúan al día de hoy; no es una copia histórica congelada.</p>
+      <footer className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-jades-line pt-3 text-xs text-jades-muted">
+        <span>Los saldos y la mora corresponden a la fecha de actualización, no al saldo original del cierre.</span>
+        {registroGeneracion(corte) && <span className="inline-flex items-center gap-1.5"><Clock aria-hidden="true" className="size-3.5"/>{registroGeneracion(corte)}</span>}
+      </footer>
   </div>;
 }
 
@@ -403,7 +422,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const [busqueda, setBusqueda] = useState('');
   const [moneda, setMoneda] = useState('');
   const [pagina, setPagina] = useState(1);
-  const clave = `${idTienda}|${ciclo}|${dia}|${intento}`;
+  const clave = `${idTienda}|${ciclo}|${dia}`;
   const resultado = consulta?.clave === clave ? consulta : null;
 
   useEffect(() => {
@@ -436,16 +455,19 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
       })
       .catch((error: unknown) => { if (!controller.signal.aborted) setConsulta({ clave, datos: [], error: obtenerMensajeError(error) }); });
     return () => controller.abort();
-  }, [idTienda, ciclo, dia, hoy, clave]);
+  }, [idTienda, ciclo, dia, hoy, clave, intento]);
 
-  const cortePendiente = (resultado?.datos ?? []).flatMap(fechasCorte).filter(f => f.includes('T') && f > (resultado?.consultado ?? ahora)).sort()[0];
+  const hayCierrePendiente = (resultado?.datos ?? []).some(corte => {
+    if (!corte.cierres) return false;
+    return corte.cierres.some(c => !c.fechaGeneracion && normalizarMomento(c.fechaCorte) <= ahora);
+  });
   useEffect(() => {
-    if (!cortePendiente) return;
-    const demora = new Date(cortePendiente + '-05:00').getTime() - Date.now();
-    if (demora > 2147480000) return;
-    const timer = window.setTimeout(() => { setAhora(ahoraLima()); setIntento(n => n + 1); }, Math.max(0, demora) + 100);
-    return () => window.clearTimeout(timer);
-  }, [cortePendiente]);
+    if (!hayCierrePendiente) return;
+    const actualizar = () => setIntento(n => n + 1);
+    const timer = window.setInterval(actualizar, 30000);
+    window.addEventListener('focus', actualizar);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', actualizar); };
+  }, [hayCierrePendiente]);
 
   const cortes = (resultado?.datos ?? []).filter(corte => !moneda || corte.moneda === moneda);
   const filas = filasDelCorte(cortes, dia, resultado?.ventas ?? []);
@@ -468,7 +490,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
         <div className="grid min-w-[205px] gap-1.5 text-xs font-semibold text-jades-muted"><span>Periodo de facturación</span><SelectorMes nombre="Periodo de facturación" valor={ciclo} onCambiar={valor => { setCiclo(valor); setPagina(1); }}/></div>
       </div>
     </header>
-    <p className="flex items-center gap-2 text-xs text-jades-muted"><Clock aria-hidden="true" className="size-4"/> Saldos actualizados al {fecha(dia)} · Los cortes que aún no han cerrado se identifican como preliminares.</p>
+    <p className="flex items-center gap-2 text-xs text-jades-muted"><Clock aria-hidden="true" className="size-4"/> Saldos actualizados al {fecha(dia)} · El estado de cada corte se confirma con el registro del servidor.</p>
     {(!ciclo || ciclo > hoy.slice(0, 7)) && <p role="alert" className="text-sm text-red-700">Selecciona el periodo actual o uno anterior.</p>}
     {ciclo && ciclo <= hoy.slice(0, 7) && !resultado && <p role="status" className="text-sm text-jades-muted">Consultando el corte…</p>}
     {resultado?.error && <p role="alert" className="text-sm text-red-700">{resultado.error} <button className="font-semibold underline" onClick={() => setIntento(n => n + 1)}>Reintentar</button></p>}

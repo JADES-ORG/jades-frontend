@@ -274,6 +274,7 @@ export interface CorteResponse {
   fechaLimitePago: string | null;
   calendariosMultiples: boolean;
   calendarioIncompleto: boolean;
+  cierres?: { fechaCorte: string; fechaGeneracion: string | null }[];
   moneda: Moneda;
   resumen: {
     totalComprasCiclo: number;
