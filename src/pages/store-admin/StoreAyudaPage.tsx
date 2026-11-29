@@ -85,10 +85,6 @@ const preguntas = [
     pregunta: '¿Cómo consulto y descargo un reporte de cobranza?',
     respuesta: 'En Cortes y cobranzas, selecciona el periodo de facturación. El mes actual aparece por defecto y los saldos se consultan al día de hoy. Los cortes que todavía no han cerrado se muestran como preliminares. Usa Exportar a Excel para descargar el reporte general o abre el detalle de un cliente para exportar únicamente su reporte. Se incluyen por separado las obligaciones del ciclo, las deudas anteriores y los pagos registrados.',
   },
-  {
-    pregunta: '¿Cómo encuentro un cliente, producto u obligación?',
-    respuesta: 'Escribe una parte del nombre o de la referencia en el buscador del módulo correspondiente. No es necesario escribir las tildes ni respetar las mayúsculas. Por ejemplo, lucia o cia permiten encontrar a Lucía.',
-  },
 ];
 
 const reglas = [
