@@ -1,5 +1,5 @@
 import { Paginacion } from '../../components/shared/Paginacion';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Clock,
   AlertTriangle,
@@ -9,6 +9,10 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
 } from 'lucide-react';
 import { consultarCreditoDisponible } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
@@ -22,7 +26,7 @@ import { dinero, fecha, hoyLima } from '../../features/client-portal/model';
 import { historialDeCuenta, obligacionesPendientes, proximosSieteDias, useCuentasTienda, type ObligacionCobro } from '../../features/cobranzas/cuentas';
 
 type EstadoFiltro = 'TODOS' | 'PENDIENTES' | 'MORA' | 'PAGADOS';
-type PeriodoFiltro = 'TODAS' | 'HOY' | 'PROXIMOS' | 'ESTE_MES' | 'MES' | 'RANGO';
+type PeriodoFiltro = 'TODAS' | 'HOY' | 'PROXIMOS' | 'MES' | 'RANGO';
 type CampoOrden = 'fecha' | 'total';
 type OrdenPago = { campo: CampoOrden; direccion: 'asc' | 'desc' };
 type PagoHistorial = ReturnType<typeof historialDeCuenta>[number];
@@ -36,11 +40,127 @@ function coincidePeriodo(dia: string, periodo: PeriodoFiltro, hoy: string, mes: 
   switch (periodo) {
     case 'HOY': return dia === hoy;
     case 'PROXIMOS': return proximosSieteDias(dia, hoy);
-    case 'ESTE_MES': return dia.slice(0, 7) === hoy.slice(0, 7);
     case 'MES': return dia.slice(0, 7) === anio + '-' + mes;
     case 'RANGO': return (!desde || dia >= desde) && (!hasta || dia <= hasta);
     default: return true;
   }
+}
+
+interface SelectorPeriodoProps {
+  periodo: PeriodoFiltro;
+  mes: string;
+  anio: string;
+  desde: string;
+  hasta: string;
+  onCambiar: (periodo: PeriodoFiltro, mes?: string, anio?: string, desde?: string, hasta?: string) => void;
+}
+
+const opcionesPeriodo = [
+  ['TODAS', 'Todas las fechas'],
+  ['HOY', 'Hoy'],
+  ['PROXIMOS', 'Próximos 7 días'],
+  ['MES', 'Seleccionar mes'],
+  ['RANGO', 'Rango personalizado'],
+] as const;
+
+function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: SelectorPeriodoProps) {
+  const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<'MES' | 'RANGO' | null>(null);
+  const [anioConsulta, setAnioConsulta] = useState(Number(anio));
+  const [inicio, setInicio] = useState(desde);
+  const [fin, setFin] = useState(hasta);
+  const contenedor = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
+  const rangoIncorrecto = !!inicio && !!fin && inicio > fin;
+  const fechaBreve = (valor: string) => valor.split('-').reverse().join('/');
+  const etiqueta = periodo === 'MES' ? meses[Number(mes) - 1] + ' de ' + anio
+    : periodo === 'RANGO' ? desde && hasta ? fechaBreve(desde) + ' – ' + fechaBreve(hasta)
+      : desde ? 'Desde ' + fechaBreve(desde) : hasta ? 'Hasta ' + fechaBreve(hasta) : 'Rango personalizado'
+      : opcionesPeriodo.find(([valor]) => valor === periodo)?.[1] ?? 'Todas las fechas';
+
+  useEffect(() => {
+    if (!abierto) return;
+    function cerrarFuera(e: PointerEvent) {
+      if (e.target instanceof Node && !contenedor.current?.contains(e.target)) setAbierto(false);
+    }
+    function cerrarEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setAbierto(false);
+        disparador.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', cerrarFuera);
+    document.addEventListener('keydown', cerrarEscape);
+    return () => {
+      document.removeEventListener('pointerdown', cerrarFuera);
+      document.removeEventListener('keydown', cerrarEscape);
+    };
+  }, [abierto]);
+
+  function cerrar() {
+    setAbierto(false);
+    disparador.current?.focus();
+  }
+
+  function abrir() {
+    if (abierto) {
+      setAbierto(false);
+      return;
+    }
+    setModo(periodo === 'MES' || periodo === 'RANGO' ? periodo : null);
+    setAnioConsulta(Number(anio));
+    setInicio(desde);
+    setFin(hasta);
+    setAbierto(true);
+  }
+
+  function elegir(valor: PeriodoFiltro) {
+    if (valor === 'MES' || valor === 'RANGO') {
+      setModo(valor);
+    } else {
+      onCambiar(valor);
+      cerrar();
+    }
+  }
+
+  return <div ref={contenedor} className="relative min-w-0" onBlur={e => { if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setAbierto(false); }}>
+    <button ref={disparador} type="button" aria-label={'Periodo: ' + etiqueta} aria-expanded={abierto} aria-controls={abierto ? 'pagos-periodo-panel' : undefined} title={etiqueta} onClick={abrir} className={'flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm text-jades-ink transition ' + (abierto || periodo !== 'TODAS' ? 'border-jades-primary' : 'border-jades-line')}>
+      <Calendar aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>
+      <span className="min-w-0 flex-1 truncate">{etiqueta}</span>
+      <ChevronDown aria-hidden="true" className={'size-4 shrink-0 text-jades-muted transition-transform ' + (abierto ? 'rotate-180' : '')}/>
+    </button>
+    {abierto && <div id="pagos-periodo-panel" role="group" aria-label="Elegir periodo de consulta" className="absolute right-0 top-full z-40 mt-2 w-[min(320px,calc(100vw_-_48px))] rounded-xl border border-jades-line bg-white p-2 shadow-lg">
+      <div className="space-y-0.5">
+        {opcionesPeriodo.map(([valor, nombre]) => {
+          const activo = modo ? modo === valor : periodo === valor;
+          return <button key={valor} type="button" aria-pressed={activo} onClick={() => elegir(valor)} className={'flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ' + (activo ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>
+            {nombre}{activo ? <Check aria-hidden="true" className="size-4 shrink-0"/> : (valor === 'MES' || valor === 'RANGO') && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
+          </button>;
+        })}
+      </div>
+      {modo === 'MES' && <div className="mt-2 space-y-2 border-t border-jades-line p-2 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Año anterior" disabled={anioConsulta <= 1} onClick={() => setAnioConsulta(y => y - 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronLeft aria-hidden="true" className="size-4"/></button>
+          <span className="text-sm font-bold tabular-nums text-jades-ink">{anioConsulta}</span>
+          <button type="button" aria-label="Año siguiente" disabled={anioConsulta >= 9999} onClick={() => setAnioConsulta(y => y + 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronRight aria-hidden="true" className="size-4"/></button>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {meses.map((nombre, i) => {
+            const valor = String(i + 1).padStart(2, '0');
+            const elegido = periodo === 'MES' && Number(anio) === anioConsulta && mes === valor;
+            return <button key={nombre} type="button" aria-label={nombre + ' de ' + anioConsulta} aria-pressed={elegido} onClick={() => { onCambiar('MES', valor, String(anioConsulta).padStart(4, '0')); cerrar(); }} className={'min-h-9 rounded-lg px-2 py-2 text-sm transition ' + (elegido ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>{nombre.slice(0, 3)}.</button>;
+          })}
+        </div>
+      </div>}
+      {modo === 'RANGO' && <div className="mt-2 space-y-3 border-t border-jades-line p-2 pt-3">
+        <label className="block space-y-1.5 text-xs font-medium text-jades-muted">Desde<input type="date" value={inicio} onChange={e => setInicio(e.target.value)} className="block h-11 w-full min-w-0 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
+        <label className="block space-y-1.5 text-xs font-medium text-jades-muted">Hasta<input type="date" value={fin} onChange={e => setFin(e.target.value)} className="block h-11 w-full min-w-0 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
+        {rangoIncorrecto && <p role="alert" className="text-xs text-jades-danger">La fecha final debe ser igual o posterior a la inicial.</p>}
+        <button type="button" disabled={rangoIncorrecto || (!inicio && !fin)} onClick={() => { onCambiar('RANGO', undefined, undefined, inicio, fin); cerrar(); }} className="h-11 w-full rounded-lg bg-jades-primary px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Aplicar rango</button>
+      </div>}
+    </div>}
+  </div>;
 }
 
 interface StorePagosPageProps {
@@ -87,13 +207,6 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   ] as const;
 
   const historial = cargando || error ? [] : cuentas.flatMap(historialDeCuenta);
-  const anioActual = Number(hoy.slice(0, 4));
-  const anios = new Set([anioActual - 1, anioActual, anioActual + 1, Number(anio)]);
-  for (const dia of [...pagos.map(p => p.fechaVencimiento), ...historial.map(p => p.fechaPagoEfectivo)]) {
-    const y = Number(dia.slice(0, 4));
-    if (Number.isInteger(y) && y > 0) anios.add(y);
-  }
-  const opcionesAnio = [...anios].sort((a, b) => b - a);
   const rangoInvalido = periodo === 'RANGO' && !!desde && !!hasta && desde > hasta;
   const termino = searchTerm.trim().toLocaleLowerCase('es-PE');
   const filasPendientes: FilaPago[] = pagos.map(dato => ({
@@ -174,65 +287,33 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
         ))}
       </div>}
 
-      <div className="overflow-hidden rounded-[13px] border border-jades-line bg-white">
-        <div className="space-y-4 border-b border-jades-line p-4 sm:p-5">
-          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(142px,0.48fr)_minmax(180px,0.65fr)_minmax(200px,0.72fr)]">
-            <div className="min-w-0 space-y-1.5">
-              <label htmlFor="pagos-busqueda" className="block text-xs font-medium text-jades-muted">Buscar</label>
-              <div className="relative">
-                <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-                <input id="pagos-busqueda" type="text" placeholder="Cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
-              </div>
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <label htmlFor="pagos-moneda" className="block text-xs font-medium text-jades-muted">Moneda</label>
-              <div className="relative">
-                <select id="pagos-moneda" value={moneda} className={claseFiltro} onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
-                  <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
-                </select>
-                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-              </div>
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <label htmlFor="pagos-estado" className="block text-xs font-medium text-jades-muted">Estado</label>
-              <div className="relative">
-                <select id="pagos-estado" value={estadoFilter} className={claseFiltro} onChange={e => { setEstadoFilter(e.target.value as EstadoFiltro); setPagina(1); }}>
-                  <option value="TODOS">Todos los estados</option><option value="PENDIENTES">Pendientes</option><option value="MORA">En mora</option><option value="PAGADOS">Pagados</option>
-                </select>
-                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-              </div>
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <label htmlFor="pagos-periodo" className="block text-xs font-medium text-jades-muted">Periodo</label>
-              <div className="relative">
-                <select id="pagos-periodo" value={periodo} className={claseFiltro} onChange={e => { setPeriodo(e.target.value as PeriodoFiltro); setPagina(1); }}>
-                  <option value="TODAS">Todas las fechas</option><option value="HOY">Hoy</option><option value="PROXIMOS">Próximos 7 días</option><option value="ESTE_MES">Este mes</option><option value="MES">Seleccionar mes</option><option value="RANGO">Rango personalizado</option>
-                </select>
-                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
-              </div>
-            </div>
+      <div className="rounded-[13px] border border-jades-line bg-white">
+        <div className="grid items-center gap-3 border-b border-jades-line p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(180px,1fr)_minmax(145px,0.55fr)_minmax(180px,0.7fr)_minmax(245px,0.85fr)_auto]">
+          <div className="relative min-w-0">
+            <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+            <input id="pagos-busqueda" type="text" aria-label="Buscar cliente u obligación" placeholder="Buscar cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
           </div>
-          {(periodo === 'MES' || periodo === 'RANGO' || filtrosActivos) && <div className="flex flex-wrap items-end justify-between gap-3 border-t border-jades-line pt-3">
-            {periodo === 'MES' && <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1.5">
-                <label htmlFor="pagos-mes" className="block text-xs font-medium text-jades-muted">Mes</label>
-                <div className="relative w-44 max-w-full"><select id="pagos-mes" value={mes} className={claseFiltro} onChange={e => { setMes(e.target.value); setPagina(1); }}>{meses.map((nombre, i) => <option key={nombre} value={String(i + 1).padStart(2, '0')}>{nombre}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/></div>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="pagos-anio" className="block text-xs font-medium text-jades-muted">Año</label>
-                <div className="relative w-28 max-w-full"><select id="pagos-anio" value={anio} className={claseFiltro} onChange={e => { setAnio(e.target.value); setPagina(1); }}>{opcionesAnio.map(y => <option key={y} value={String(y)}>{y}</option>)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/></div>
-              </div>
-            </div>}
-            {periodo === 'RANGO' && <div className="flex flex-wrap items-end gap-3">
-              <label className="space-y-1.5 text-xs font-medium text-jades-muted">Desde<input type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1); }} className="block h-11 w-44 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
-              <label className="space-y-1.5 text-xs font-medium text-jades-muted">Hasta<input type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1); }} className="block h-11 w-44 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
-              {rangoInvalido && <p role="alert" className="w-full text-xs text-jades-danger">La fecha final debe ser igual o posterior a la inicial.</p>}
-            </div>}
-            <div className="ml-auto flex min-h-11 items-center gap-3">
-              <span className="text-xs text-jades-muted">{total} {total === 1 ? 'resultado' : 'resultados'}</span>
-              <button type="button" onClick={limpiarFiltros} className="rounded-lg border border-jades-line px-3 py-2 text-xs font-semibold text-jades-primary hover:bg-jades-subtle">Limpiar filtros</button>
-            </div>
-          </div>}
+          <div className="relative min-w-0">
+            <select aria-label="Moneda" value={moneda} className={claseFiltro} onChange={e => { setMoneda(e.target.value as Moneda); setPagina(1); }}>
+              <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+          </div>
+          <div className="relative min-w-0">
+            <select aria-label="Estado" value={estadoFilter} className={claseFiltro} onChange={e => { setEstadoFilter(e.target.value as EstadoFiltro); setPagina(1); }}>
+              <option value="TODOS">Todos los estados</option><option value="PENDIENTES">Pendientes</option><option value="MORA">En mora</option><option value="PAGADOS">Pagados</option>
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
+          </div>
+          <SelectorPeriodo periodo={periodo} mes={mes} anio={anio} desde={desde} hasta={hasta} onCambiar={(valor, nuevoMes, nuevoAnio, nuevoDesde, nuevoHasta) => {
+            setPeriodo(valor);
+            if (nuevoMes !== undefined) setMes(nuevoMes);
+            if (nuevoAnio !== undefined) setAnio(nuevoAnio);
+            if (nuevoDesde !== undefined) setDesde(nuevoDesde);
+            if (nuevoHasta !== undefined) setHasta(nuevoHasta);
+            setPagina(1);
+          }}/>
+          <button type="button" aria-label="Limpiar filtros" title="Limpiar filtros" disabled={!filtrosActivos} onClick={limpiarFiltros} className={'flex h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-jades-primary hover:bg-jades-subtle sm:col-span-2 xl:col-span-1 ' + (filtrosActivos ? '' : 'hidden xl:invisible xl:flex')}><X aria-hidden="true" className="size-4 shrink-0"/> Limpiar</button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1120px] table-fixed text-left text-[13px]">
