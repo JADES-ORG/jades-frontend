@@ -248,10 +248,10 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
   const estado = estadoCorte(corte, ahora);
   const fechas = fechasCorte(corte);
   const grupos = [
-    { titulo: 'Obligaciones del ciclo', descripcion: 'Pagos asignados al corte seleccionado que todavía están pendientes.', datos: delCiclo },
-    { titulo: 'Deuda de ciclos anteriores', descripcion: 'Obligaciones impagas de cortes anteriores incluidas en el saldo actual.', datos: anteriores },
-    { titulo: 'Otras obligaciones', descripcion: 'Obligaciones que no se han podido clasificar dentro del ciclo o de los cortes anteriores.', datos: otros },
-    { titulo: 'Pagos registrados', descripcion: 'Cobros incluidos en el reporte consultado.', datos: pagos },
+    { titulo: 'Obligaciones del ciclo', subtotal: 'Subtotal pendiente del ciclo', descripcion: 'Pagos asignados al corte seleccionado que todavía están pendientes.', datos: delCiclo },
+    { titulo: 'Deuda de ciclos anteriores', subtotal: 'Subtotal de deuda anterior', descripcion: 'Obligaciones impagas de cortes anteriores incluidas en el saldo actual.', datos: anteriores },
+    { titulo: 'Otras obligaciones', subtotal: 'Subtotal de otras obligaciones', descripcion: 'Obligaciones que no se han podido clasificar dentro del ciclo o de los cortes anteriores.', datos: otros },
+    { titulo: 'Pagos registrados', subtotal: 'Total cobrado', descripcion: 'Cobros incluidos en el reporte consultado.', datos: pagos },
   ];
   return <ModalShell titulo="Reporte de cobranza" descripcion={corte.nombreCliente + ' · DNI ' + corte.documentoCliente + ' · ' + nombrePeriodo} onClose={onClose} ancho="detalle">
     <div className={cuerpoModal}>
@@ -299,22 +299,29 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
       <section className="space-y-3">
         <div><h4 className="text-sm font-bold text-jades-ink">Ventas del ciclo</h4><p className="mt-1 text-xs text-jades-muted">Ordenadas por fecha de venta. Consulta los productos, intereses y el plan completo de cada operación.</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
-          <table className="w-full min-w-[610px] text-left text-sm">
+          <table className="w-full min-w-[650px] table-fixed text-left text-xs">
+            <colgroup>{[22, 19, 20, 15, 17, 7].map((ancho, i) => <col key={i} style={{ width: ancho + '%' }}/>)}</colgroup>
             <thead className="bg-jades-subtle text-xs text-jades-muted"><tr>{['Venta', 'Fecha', 'Modalidad', 'Monto', 'Intereses del plan', ''].map((h,i) => <th key={i} className="p-3">{h || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
-            <tbody className="divide-y divide-jades-line">{comprasOrdenadas(corte).map(compra => <tr key={compra.idVenta}><td className="p-3 font-semibold">{compra.codigoCredito ?? 'Venta #' + compra.idVenta}</td><td className="p-3">{fecha(compra.fechaVenta)}</td><td className="p-3">{compra.modalidadPago === 'UNICO' ? 'Pago único' : compra.numeroCuotas + ' cuotas'}</td><td className="p-3">{m(compra.totalVenta)}</td><td className="p-3">{m(compra.interesEstimado)}</td><td className="p-2"><button type="button" aria-label="Ver detalle de la venta" title="Ver detalle de la venta" className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onVenta({ corte, compra })}><Eye className="size-4"/></button></td></tr>)}
+            <tbody className="divide-y divide-jades-line">{comprasOrdenadas(corte).map(compra => <tr key={compra.idVenta}><td className="p-3 font-semibold">{compra.codigoCredito ?? 'Venta #' + compra.idVenta}</td><td className="p-3">{fecha(compra.fechaVenta)}</td><td className="p-3">{compra.modalidadPago === 'UNICO' ? 'Pago único' : compra.numeroCuotas + ' cuotas'}</td><td className="p-3">{m(compra.totalVenta)}</td><td className="p-3">{m(compra.interesEstimado)}</td><td className="p-1 text-center"><button type="button" aria-label="Ver detalle de la venta" title="Ver detalle de la venta" className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onVenta({ corte, compra })}><Eye className="size-4"/></button></td></tr>)}
             {!corte.compras.length && <tr><td colSpan={6} className="p-4 text-center text-jades-muted">No hay ventas asignadas a este ciclo.</td></tr>}</tbody>
           </table>
         </div>
       </section>
       {grupos.filter(g => g.datos.length > 0 || g.titulo === 'Obligaciones del ciclo').map(g => <section key={g.titulo} className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4><p className="mt-1 text-xs text-jades-muted">{g.descripcion}</p></div><strong className="text-sm tabular-nums text-jades-ink">{m(sumar(g.datos))}</strong></div>
+        <div><h4 className="text-sm font-bold text-jades-ink">{g.titulo}</h4><p className="mt-1 text-xs text-jades-muted">{g.descripcion}</p></div>
         <div className="overflow-x-auto rounded-xl border border-jades-line">
-          <table className="w-full min-w-[650px] text-left text-xs">
+          <table className="w-full min-w-[650px] table-fixed text-left text-xs">
+            <colgroup>{[23, 16, 10, 10, 9, 12, 13, 7].map((ancho, i) => <col key={i} style={{ width: ancho + '%' }}/>)}</colgroup>
             <thead className="bg-jades-subtle text-jades-muted"><tr>{['Obligación', 'Pago pactado', 'Capital', 'Interés', 'Mora', 'Total', 'Estado', ''].map((h,i) => <th key={i} className="p-3">{h || <span className="sr-only">Detalle</span>}</th>)}</tr></thead>
             <tbody className="divide-y divide-jades-line">{[...g.datos].sort((a,b) => (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago)).map(f => <tr key={f.id}>
-              <td className="p-3 font-semibold">{f.obligacion}</td><td className="p-3">{fecha(f.fechaPago)}</td><td className="p-3">{m(f.capital)}</td><td className="p-3">{m(f.interesCompensatorio)}</td><td className="p-3">{m(f.mora)}</td><td className="p-3 font-semibold">{m(f.totalPagar)}</td><td className="p-2"><EstadoBadge estado={f.estado}/></td><td className="p-1"><button type="button" title="Ver detalle" aria-label={'Ver ' + f.obligacion} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onObligacion(f)}><Eye className="size-4"/></button></td>
+              <td className="p-3 font-semibold">{f.obligacion}</td><td className="p-3">{fecha(f.fechaPago)}</td><td className="p-3">{m(f.capital)}</td><td className="p-3">{m(f.interesCompensatorio)}</td><td className="p-3">{m(f.mora)}</td><td className="p-3 font-semibold">{m(f.totalPagar)}</td><td className="p-2"><EstadoBadge estado={f.estado}/></td><td className="p-1 text-center"><button type="button" title="Ver detalle" aria-label={'Ver ' + f.obligacion} className="inline-grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-soft hover:text-jades-primary" onClick={() => onObligacion(f)}><Eye className="size-4"/></button></td>
             </tr>)}
             {!g.datos.length && <tr><td colSpan={8} className="p-4 text-center text-jades-muted">Sin obligaciones por cobrar en este ciclo. Las cuotas futuras están en el detalle de cada venta.</td></tr>}</tbody>
+            <tfoot className="border-t border-jades-line bg-jades-subtle text-jades-ink"><tr>
+              <th scope="row" colSpan={5} className="px-3 py-3 text-left text-xs font-semibold">{g.subtotal}</th>
+              <td className="break-words px-3 py-3 text-xs font-bold tabular-nums">{m(sumar(g.datos))}</td>
+              <td colSpan={2}/>
+            </tr></tfoot>
           </table>
         </div>
       </section>)}
