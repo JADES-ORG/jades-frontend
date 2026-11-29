@@ -1,7 +1,6 @@
 import { Paginacion } from '../../components/shared/Paginacion';
 import { DetalleCorteModal, type CorteItemData } from '../../components/store-admin/DetalleCorteModal';
 import { historialDeCuenta } from '../../features/cobranzas/cuentas';
-import { ConfirmarEstado } from '../../components/shared/ConfirmarEstado';
 import { CronogramaCredito } from '../../components/store-admin/CronogramaCredito';
 import { consultarCronograma, consultarPagoUnico } from '../../api/finanzas';
 import React, { useEffect, useRef, useState } from 'react';
@@ -11,8 +10,6 @@ import {
   consultarCliente,
   consultarCondicionCrediticia,
   consultarCuentaCorriente,
-  desactivarCliente,
-  reactivarCliente,
 } from '../../api/clientes';
 import { listarVentas } from '../../api/ventas';
 import { obtenerMensajeError } from '../../api/errores';
@@ -127,9 +124,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
     consulta.catch((causa: unknown) => { if (!controller.signal.aborted) setErrorPlan(obtenerMensajeError(causa)); });
     return () => controller.abort();
   }, [abierto, intentoPlan]);
-  const [confirmarEstado, setConfirmarEstado] = useState(false);
-  const [cambiandoEstado, setCambiandoEstado] = useState(false);
-  const [errorEstado, setErrorEstado] = useState<string | null>(null);
   // Referencia estable al callback: avisar el nombre no debe volver a disparar la carga.
   const avisarClienteCargado = useRef(onClienteCargado);
   useEffect(() => {
@@ -229,21 +223,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
   const cambiarPagina = (tipo: keyof typeof paginas, pagina: number) => {
     setPaginas(actual => ({ ...actual, [tipo]: pagina }));
     if (tipo !== 'pagos') setAbierto(null);
-  };
-
-  const cambiarEstado = async () => {
-    if (soloConsulta || cambiandoEstado) return;
-    setCambiandoEstado(true);
-    setErrorEstado(null);
-    try {
-      const actualizado = activo ? await desactivarCliente(idTienda, cliente.id) : await reactivarCliente(idTienda, cliente.id);
-      setDatos({ ...datos, cliente: actualizado });
-      setConfirmarEstado(false);
-    } catch (err) {
-      setErrorEstado(obtenerMensajeError(err));
-    } finally {
-      setCambiandoEstado(false);
-    }
   };
 
   const tablaCreditos = (lista: CompraCuentaCorriente[]) => (
@@ -383,9 +362,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
           </div>
           {!soloConsulta && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <button type="button" onClick={() => { setErrorEstado(null); setConfirmarEstado(true); }} disabled={cambiandoEstado} className={botonSecundario}>
-                  {cambiandoEstado ? 'Guardando...' : activo ? 'Desactivar' : 'Reactivar'}
-                </button>
                 <button type="button" onClick={() => onEditClient(cliente)} className={botonSecundario}>
                   Editar cliente
                 </button>
@@ -402,10 +378,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
               </div>
           )}
         </div>
-        {confirmarEstado && <ConfirmarEstado titulo={activo ? 'Desactivar cliente' : 'Reactivar cliente'}
-          descripcion={activo ? `${cliente.nombreCliente} conservará sus deudas y pagos. No podrá recibir nuevas ventas.` : `${cliente.nombreCliente} volverá a estar disponible para nuevas ventas.`}
-          accion={activo ? 'Desactivar' : 'Reactivar'} guardando={cambiandoEstado} error={errorEstado}
-          onCancelar={() => setConfirmarEstado(false)} onConfirmar={() => void cambiarEstado()} />}
 
         {/* Resumen financiero */}
         <div className="bg-[#163f35] rounded-[13px] p-6 min-h-[126px] text-white grid grid-cols-1 md:grid-cols-3 gap-6 md:divide-x divide-white/10 shadow-xs">

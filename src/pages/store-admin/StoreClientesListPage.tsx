@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ChevronDown, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown, RefreshCw } from 'lucide-react';
+import { Search, ChevronDown, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { consultarCondicionCrediticia, consultarCuentaCorriente, listarClientes } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
@@ -185,8 +185,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                             className="w-full pl-10 pr-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"
                         />
                     </div>
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
-                      <div className="relative min-w-0 flex-1 sm:w-48">
+                    <div className="relative w-full sm:w-48">
                         <select
                             aria-label="Filtrar por estado del cliente"
                             value={filtro}
@@ -201,10 +200,6 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                             <option value="INACTIVOS">Inactivos</option>
                         </select>
                         <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                      <button type="button" onClick={actualizarListado} disabled={cargando || !completos} aria-label="Actualizar clientes" title="Actualizar clientes" className="grid size-11 shrink-0 place-items-center rounded-lg border border-jades-line text-jades-muted hover:bg-jades-soft hover:text-jades-primary disabled:opacity-50">
-                        <RefreshCw aria-hidden="true" className="size-4" />
-                      </button>
                     </div>
                 </div>
 
