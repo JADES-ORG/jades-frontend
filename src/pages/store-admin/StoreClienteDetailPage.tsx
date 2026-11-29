@@ -5,7 +5,7 @@ import { CronogramaCredito } from '../../components/store-admin/CronogramaCredit
 import { consultarCronograma, consultarPagoUnico } from '../../api/finanzas';
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Info, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Plus } from 'lucide-react';
 import {
   consultarCliente,
   consultarCondicionCrediticia,
@@ -28,11 +28,10 @@ import {
   iniciales,
   porcentajeTasa,
   resumenTasaCompensatoria,
-  resumenTasaMoratoria,
   resumirDeuda,
 } from '../../features/clientes/model';
 
-type Pestana = 'creditos' | 'pagos' | 'condiciones';
+type Pestana = 'creditos' | 'pagos';
 
 interface StoreClienteDetailPageProps {
   idTienda: number;
@@ -439,10 +438,10 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
 
         {/* Condiciones pactadas */}
         <Tarjeta
-            titulo="Condiciones de crédito pactadas"
+            titulo="Condiciones de crédito vigentes"
             subtitulo={
               condicion
-                  ? 'Las ventas anteriores conservan las condiciones pactadas al registrarse.'
+                  ? 'Se aplican a las nuevas ventas. Los créditos anteriores conservan sus condiciones originales.'
                   : 'Este cliente aún no tiene condiciones de crédito.'
             }
             accion={
@@ -465,17 +464,21 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
                 {datos.errorCondicion}
               </p>
           ) : condicion ? (
-              <div className="jades-finance-grid grid grid-cols-2 lg:grid-cols-4 gap-px bg-jades-line border-t border-jades-line">
-                <Dato etiqueta="Tasa de interés">{resumenTasaCompensatoria(condicion)}{condicion.tipoTasa === 'NOMINAL' && condicion.capitalizacionTasa && <span className="block font-normal text-jades-muted">Capitalización {etiquetaPeriodo(condicion.capitalizacionTasa).toLowerCase()}</span>}</Dato>
-                <Dato etiqueta="Moneda">{etiquetaMoneda(condicion.monedaCredito)}</Dato>
-                <Dato etiqueta="Límite máximo">{dinero(condicion.limiteCredito, condicion.monedaCredito)}</Dato>
-                <Dato etiqueta="Plazo máximo">{condicion.plazoMaximo} meses</Dato>
-                <Dato etiqueta="Corte mensual">
-                  Día {condicion.diaCorte} · {horaCorta(condicion.horaCorte)}
+              <div className="jades-finance-grid grid grid-cols-2 gap-px border-t border-jades-line bg-jades-line lg:grid-cols-4">
+                <Dato etiqueta="Tasa de interés">
+                  {resumenTasaCompensatoria(condicion)}
+                  <span className="mt-1 block font-normal text-jades-muted">{condicion.tipoTasa === 'NOMINAL' ? 'Capitalización: ' + etiquetaPeriodo(condicion.capitalizacionTasa).toLowerCase() : 'Sin capitalización nominal'}</span>
                 </Dato>
+                <Dato etiqueta="Tasa moratoria">
+                  {etiquetaTipoTasa(condicion.tipoTasaMora)} · {porcentajeTasa(condicion.tasaMoratoria)} {etiquetaPeriodo(condicion.periodoTasaMora).toLowerCase()}
+                  <span className="mt-1 block font-normal text-jades-muted">{condicion.tipoTasaMora === 'NOMINAL' ? 'Capitalización: ' + etiquetaPeriodo(condicion.capitalizacionMora).toLowerCase() : 'Sin capitalización nominal'}</span>
+                </Dato>
+                <Dato etiqueta="Moneda">{etiquetaMoneda(condicion.monedaCredito)}</Dato>
+                <Dato etiqueta="Límite de crédito">{dinero(condicion.limiteCredito, condicion.monedaCredito)}</Dato>
+                <Dato etiqueta="Plazo máximo">{condicion.plazoMaximo} meses</Dato>
+                <Dato etiqueta="Corte mensual">Día {condicion.diaCorte} · {horaCorta(condicion.horaCorte)}</Dato>
                 <Dato etiqueta="Día de pago">Día {condicion.diaPago}</Dato>
-                <Dato etiqueta="Tasa moratoria">{resumenTasaMoratoria(condicion)}</Dato>
-                <Dato etiqueta="Crédito utilizado">{dinero(condicion.creditoUtilizado, condicion.monedaCredito)}</Dato>
+                <Dato etiqueta="Base financiera">360 días / meses de 30 días</Dato>
               </div>
           ) : (
               <p className="mx-5 mb-5 text-xs text-jades-muted bg-jades-subtle rounded-xl p-4">
@@ -490,7 +493,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
               [
                 ['creditos', 'Créditos y compras'],
                 ['pagos', 'Historial de pagos'],
-                ['condiciones', 'Condiciones de crédito'],
               ] as const
           ).map(([id, texto]) => (
               <button
@@ -540,35 +542,41 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
                   {datos.errorCuenta}
                 </p>
             ) : (
-                <Tarjeta titulo="Historial de pagos" subtitulo="Pagos registrados y composición de cada cancelación.">
+                <Tarjeta titulo="Historial de pagos" subtitulo="Consulta los pagos realizados por el cliente.">
                   {cuenta.pagos.length ? (
                       <>
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left text-[13px]">
-                            <thead className="bg-jades-subtle border-y border-jades-line text-[10px] font-bold text-jades-muted uppercase tracking-wider">
-                            <tr>
-                              <th className="py-3 px-5">Obligación</th>
-                              <th className="py-3 px-5">Pago efectivo / pactado</th>
-                              <th className="py-3 px-5">Capital</th>
-                              <th className="py-3 px-5">Interés</th>
-                              <th className="py-3 px-5">Mora</th>
-                              <th className="py-3 px-5">Total</th>
-                              <th className="py-3 px-5">Medio</th>
-                              <th className="py-3 px-5">Detalle</th>
-                            </tr>
+                          <table className="w-full min-w-[720px] table-fixed text-left text-[13px]">
+                            <colgroup>
+                              <col className="w-[24%]"/><col className="w-[16%]"/><col className="w-[16%]"/><col className="w-[12%]"/><col className="w-[14%]"/><col className="w-[12%]"/><col className="w-[6%]"/>
+                            </colgroup>
+                            <thead className="border-y border-jades-line bg-jades-subtle text-[10px] font-bold uppercase tracking-wider text-jades-muted">
+                              <tr>
+                                <th scope="col" className="px-4 py-3">Obligación</th>
+                                <th scope="col" className="px-3 py-3">Fecha pactada</th>
+                                <th scope="col" className="px-3 py-3">Fecha de pago</th>
+                                <th scope="col" className="px-3 py-3">Mora pagada</th>
+                                <th scope="col" className="px-3 py-3">Total pagado</th>
+                                <th scope="col" className="px-3 py-3">Medio de pago</th>
+                                <th scope="col" className="px-1 py-3 text-center"><span className="sr-only">Detalle</span></th>
+                              </tr>
                             </thead>
                             <tbody className="divide-y divide-jades-line text-slate-700">
-                            {paginaDe(historial, 'pagos').map(pago => (
-                              <tr key={pago.id}>
-                                <td className="px-5 py-4 font-semibold">{pago.obligacion}</td>
-                                <td className="px-5 py-4">{fecha(pago.fechaPagoEfectivo)} {horaCorta(pago.fechaPagoEfectivo.split('T')[1])}
-                                  <span className="block text-jades-muted">Pactado {fecha(pago.fechaPago)} · Mora {pago.diasAtraso} d</span>
-                                </td>
-                                {[pago.capital, pago.interesCompensatorio, pago.mora, pago.totalPagar].map((importe, i) => <td key={i} className="whitespace-nowrap px-5 py-4">{dinero(importe, pago.moneda)}</td>)}
-                                <td className="px-5 py-4">{pago.medioPago}</td>
-                                <td className="px-5 py-4"><button type="button" className="min-h-11 whitespace-nowrap rounded-lg border border-jades-line px-3" onClick={() => setDetallePago(pago)}>Ver detalle</button></td>
-                              </tr>
-                            ))}
+                              {paginaDe(historial, 'pagos').map(pago => (
+                                <tr key={pago.id} className="transition hover:bg-jades-subtle">
+                                  <td className="break-words px-4 py-3 font-semibold text-jades-ink">{pago.obligacion}</td>
+                                  <td className="px-3 py-3 tabular-nums">{fecha(pago.fechaPago)}</td>
+                                  <td className="px-3 py-3 tabular-nums">{fecha(pago.fechaPagoEfectivo)}</td>
+                                  <td className="break-words px-3 py-3 tabular-nums">{dinero(pago.mora, pago.moneda)}</td>
+                                  <td className="break-words px-3 py-3 font-bold tabular-nums text-jades-ink">{dinero(pago.totalPagar, pago.moneda)}</td>
+                                  <td className="break-words px-3 py-3">{pago.medioPago ? pago.medioPago.charAt(0).toUpperCase() + pago.medioPago.slice(1).toLowerCase().replaceAll('_', ' ') : '—'}</td>
+                                  <td className="px-1 py-3 text-center">
+                                    <button type="button" aria-label={'Ver detalle de ' + pago.obligacion} title="Ver detalle del pago" className="inline-grid size-10 place-items-center rounded-lg text-jades-muted transition hover:bg-jades-soft hover:text-jades-primary" onClick={() => setDetallePago(pago)}>
+                                      <Eye aria-hidden="true" className="size-[18px]"/>
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
                             </tbody>
                           </table>
                         </div>
@@ -582,47 +590,6 @@ export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
 
         {detallePago && <DetalleCorteModal titulo="Detalle del pago" corte={detallePago} onClose={() => setDetallePago(null)} />}
 
-        {pestana === 'condiciones' && (
-            <Tarjeta
-                titulo="Detalle de condiciones de crédito"
-                subtitulo="Parámetros completos que se aplican a las nuevas ventas a crédito del cliente."
-            >
-              {condicion ? (
-                  <>
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-100 border-y border-jades-line">
-                      <Dato etiqueta="Tipo de tasa">{etiquetaTipoTasa(condicion.tipoTasa)}</Dato>
-                      <Dato etiqueta="Valor de la tasa">{porcentajeTasa(condicion.tasaInteres)}</Dato>
-                      <Dato etiqueta="Periodo de referencia">{etiquetaPeriodo(condicion.periodoTasa)}</Dato>
-                      <Dato etiqueta="Capitalización nominal">
-                        {condicion.tipoTasa === 'NOMINAL' ? etiquetaPeriodo(condicion.capitalizacionTasa) : 'No aplica'}
-                      </Dato>
-                      <Dato etiqueta="Moneda">{etiquetaMoneda(condicion.monedaCredito)}</Dato>
-                      <Dato etiqueta="Límite máximo">{dinero(condicion.limiteCredito, condicion.monedaCredito)}</Dato>
-                      <Dato etiqueta="Plazo máximo">{condicion.plazoMaximo} meses</Dato>
-                      <Dato etiqueta="Corte">
-                        Día {condicion.diaCorte} · {horaCorta(condicion.horaCorte)}
-                      </Dato>
-                      <Dato etiqueta="Día de pago">Día {condicion.diaPago}</Dato>
-                      <Dato etiqueta="Tipo de tasa moratoria">
-                        {etiquetaTipoTasa(condicion.tipoTasaMora)} {etiquetaPeriodo(condicion.periodoTasaMora).toLowerCase()}
-                      </Dato>
-                      <Dato etiqueta="Valor moratorio">{porcentajeTasa(condicion.tasaMoratoria)}</Dato>
-                      <Dato etiqueta="Capitalización moratoria">
-                        {condicion.tipoTasaMora === 'NOMINAL' ? etiquetaPeriodo(condicion.capitalizacionMora) : 'No aplica'}
-                      </Dato>
-                    </div>
-                    <p className="m-5 inline-flex items-center text-[11px] text-emerald-800 bg-emerald-50 rounded-xl px-4 py-3">
-                      <Info className="w-3.5 h-3.5 mr-2 shrink-0" />
-                      Base financiera 360/30. Las tasas se conservan con al menos 7 decimales para los cálculos.
-                    </p>
-                  </>
-              ) : (
-                  <p className="px-5 pb-6 text-xs text-jades-muted">
-                    {datos.errorCondicion ?? 'Este cliente aún no tiene condiciones de crédito registradas.'}
-                  </p>
-              )}
-            </Tarjeta>
-        )}
       </div>
   );
 };
