@@ -54,7 +54,8 @@ function Datos({ datos }: { datos: [string, React.ReactNode][] }) {
   </dl>;
 }
 
-function fechaCorte(valor: string) {
+function fechaCorte(valor: string | null | undefined) {
+  if (!valor) return '—';
   const hora = valor.split('T')[1];
   return fecha(valor) + (hora ? ' · ' + horaCorta(hora) : '');
 }
@@ -380,8 +381,8 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
     <div className="flex gap-3 items-center"><CheckCircle className="w-8 h-8 text-jades-primary"/><div><h2 className="text-lg font-bold">Venta registrada</h2><p className="text-xs text-jades-muted">{venta.nombreCliente}</p></div></div>
     <Datos datos={[
       ['Capital registrado', dinero(venta.totalVenta, venta.monedaVenta)], ['Modalidad', venta.modalidadPago],
-      ['Fecha de venta', venta.fechaVenta], ['Corte asignado', venta.fechaCorteAsignada],
-      ['Pago asignado', venta.fechaPagoAsignada], ['Código de crédito', planFinal?.codigoCredito ?? unicoFinal?.codigoCredito ?? (cargaFinal ? 'Consultando…' : 'No disponible por ahora')],
+      ['Fecha de venta', fecha(venta.fechaVenta)], ['Corte asignado', fechaCorte(venta.fechaCorteAsignada)],
+      ['Pago asignado', fecha(venta.fechaPagoAsignada)], ['Código de crédito', planFinal?.codigoCredito ?? unicoFinal?.codigoCredito ?? (cargaFinal ? 'Consultando…' : 'No disponible por ahora')],
       ['Crédito utilizado actual', saldoFinal ? dinero(saldoFinal.creditoUtilizado, saldoFinal.monedaCredito) : '—'],
       ['Crédito disponible actual', saldoFinal ? dinero(saldoFinal.creditoDisponible, saldoFinal.monedaCredito) : '—'],
     ]}/>
@@ -390,11 +391,11 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
     {errorFinal && <div role="alert" className="text-sm text-red-700 space-y-2"><p>La venta ya fue registrada. No vuelvas a enviarla. {errorFinal}</p><button className={secundario} onClick={() => { setErrorFinal(''); setCargaFinal(true); setRecargaFinal(n => n + 1); }}>Consultar nuevamente</button></div>}
     {planFinal && <CronogramaCredito plan={planFinal} definitivo/>}
     {unicoFinal && <><h3 className="font-bold text-sm">Obligación de pago único registrada</h3><Datos datos={[
-      ['Capital', dinero(unicoFinal.capital, unicoFinal.moneda)], ['Fecha de pago', unicoFinal.fechaPago],
+      ['Capital', dinero(unicoFinal.capital, unicoFinal.moneda)], ['Fecha de pago', fecha(unicoFinal.fechaPago)],
       ['Días de financiamiento', unicoFinal.diasFinanciamiento], ['Interés compensatorio', dinero(unicoFinal.interesCompensatorio, unicoFinal.moneda)],
       ['Tasa efectiva del periodo', porcentaje(unicoFinal.tasaEfectivaPeriodo)],
       ['Total sin mora', dinero(unicoFinal.totalSinMora, unicoFinal.moneda)], ['Estado', unicoFinal.estadoCuota],
-      ['Fecha de pago efectivo', unicoFinal.fechaPagoEfectivo ?? '—'], ['Total pagado', unicoFinal.totalPagado == null ? '—' : dinero(unicoFinal.totalPagado, unicoFinal.moneda)],
+      ['Fecha de pago efectivo', fecha(unicoFinal.fechaPagoEfectivo)], ['Total pagado', unicoFinal.totalPagado == null ? '—' : dinero(unicoFinal.totalPagado, unicoFinal.moneda)],
     ]}/></>}
     <button className={principal} onClick={onCancel}>Volver a clientes</button>
   </div>;
