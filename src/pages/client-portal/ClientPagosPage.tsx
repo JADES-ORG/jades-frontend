@@ -1,5 +1,5 @@
 import { useState, Fragment } from "react";
-import { Search, ChevronDown, CalendarClock, History } from "lucide-react";
+import { Search, ChevronDown, CalendarClock, History, AlertCircle } from "lucide-react";
 import { coincideBusqueda } from "../../features/busqueda";
 import { SelectorFiltro } from "../../components/shared/SelectorFiltro";
 import { Paginacion } from "../../components/shared/Paginacion";
@@ -12,7 +12,9 @@ export function ClientPagosPage() {
   const [tab, setTab] = useState<"pendientes" | "historial">("pendientes");
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("todos");
-  const [paginaPendientes, setPaginaPendientes] = useState(1);
+  const [paginaVencidos, setPaginaVencidos] = useState(1);
+  const [paginaPorVencer, setPaginaPorVencer] = useState(1);
+  const reiniciarPaginasPendientes = () => { setPaginaVencidos(1); setPaginaPorVencer(1); };
   const [paginaPagos, setPaginaPagos] = useState(1);
   const [detalle, setDetalle] = useState<number | null>(null);
   if (!cuenta) return null;
@@ -24,15 +26,14 @@ export function ClientPagosPage() {
   const todas = pendientes(cuenta);
   const faltantes = todas.filter(o => coincide(o.idVenta,o.numeroCuota) && (estado === "todos" || estadoObligacion(o) === estado));
   const pagos = cuenta.pagos.filter(p => coincide(p.idVenta,p.numeroCuota,p.idPago)).sort((a,b) => b.fechaPago.localeCompare(a.fechaPago) || b.idPago-a.idPago);
-  const paginaActiva = Math.min(paginaPendientes,Math.max(1,Math.ceil(faltantes.length/10)));
+  const vencidos = faltantes.filter(o => estadoObligacion(o) === "En mora");
+  const porVencer = faltantes.filter(o => estadoObligacion(o) !== "En mora");
   const paginaHistorial = Math.min(paginaPagos,Math.max(1,Math.ceil(pagos.length/10)));
-  const visibles = faltantes.slice((paginaActiva-1)*10,paginaActiva*10);
   const grupos = [
-    { titulo: "Pagos vencidos", items: visibles.filter(o => estadoObligacion(o) === "En mora") },
-    { titulo: "Vencen hoy", items: visibles.filter(o => estadoObligacion(o) === "Vence hoy") },
-    { titulo: "Próximos vencimientos", items: visibles.filter(o => estadoObligacion(o) === "Próxima") },
+    { clave: "vencidos", titulo: "Pagos vencidos", descripcion: "Obligaciones con fecha de vencimiento superada.", items: vencidos, pagina: Math.min(paginaVencidos, Math.max(1, Math.ceil(vencidos.length/10))), cambiar: setPaginaVencidos, visible: estado === "todos" || estado === "En mora", Icono: AlertCircle, tono: "vencidos", vacio: "No hay pagos vencidos para esta consulta." },
+    { clave: "por-vencer", titulo: "Próximos vencimientos", descripcion: "Obligaciones que vencen hoy o en fechas posteriores.", items: porVencer, pagina: Math.min(paginaPorVencer, Math.max(1, Math.ceil(porVencer.length/10))), cambiar: setPaginaPorVencer, visible: estado !== "En mora", Icono: CalendarClock, tono: "por-vencer", vacio: "No hay próximos vencimientos para esta consulta." },
   ];
-  const cambiarTab = (valor: "pendientes"|"historial") => { setTab(valor); setBusqueda(""); setEstado("todos"); setDetalle(null); setPaginaPendientes(1); setPaginaPagos(1); };
+  const cambiarTab = (valor: "pendientes"|"historial") => { setTab(valor); setBusqueda(""); setEstado("todos"); setDetalle(null); reiniciarPaginasPendientes(); setPaginaPagos(1); };
   return <div className="client-sections">
     <div className="client-heading"><h2>Mis pagos</h2><p>Consulta tus obligaciones pendientes y los pagos que ya realizaste.</p></div>
     <section className="client-panel">
@@ -41,20 +42,10 @@ export function ClientPagosPage() {
         <button className={tab === "historial" ? "active" : ""} aria-pressed={tab === "historial"} onClick={() => cambiarTab("historial")}><History size={18} aria-hidden="true" /> Historial de pagos <span>{cuenta.pagos.length}</span></button>
       </div>
       <div className="client-filters">
-        <label className="client-search"><Search size={17} aria-hidden="true" /><input aria-label="Buscar obligación" placeholder="Buscar crédito, venta o cuota" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaPendientes(1); setPaginaPagos(1); setDetalle(null); }} /></label>
-        {tab === "pendientes" && <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la obligación" valor={estado} opciones={[["todos","Todos los estados"],["En mora","En mora"],["Vence hoy","Vence hoy"],["Próxima","Próxima"]]} onCambiar={valor => { setEstado(valor); setPaginaPendientes(1); }} /></div>}
+        <label className="client-search"><Search size={17} aria-hidden="true" /><input aria-label="Buscar obligación" placeholder="Buscar crédito, venta o cuota" value={busqueda} onChange={e => { setBusqueda(e.target.value); reiniciarPaginasPendientes(); setPaginaPagos(1); setDetalle(null); }} /></label>
+        {tab === "pendientes" && <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la obligación" valor={estado} opciones={[["todos","Todos los estados"],["En mora","En mora"],["Vence hoy","Vence hoy"],["Pendiente","Pendiente"]]} onCambiar={valor => { setEstado(valor); reiniciarPaginasPendientes(); }} /></div>}
       </div>
-      {tab === "pendientes" ? <>
-        <div className="client-payment-note">Importes registrados. El cobro puede variar si pagas antes del vencimiento.</div>
-        {!faltantes.length ? <Empty>{todas.length ? "No hay obligaciones que coincidan con el filtro." : "No tienes pagos pendientes registrados."}</Empty> : grupos.filter(g => g.items.length).map(g => <div key={g.titulo} className="client-payment-group">
-          <h3>{g.titulo}</h3>
-          <div className="client-table-scroll"><table className="client-table client-compact-table">
-            <thead><tr><th>Obligación</th><th>Vencimiento</th><th>Amortización</th><th>Interés compensatorio</th><th>Interés moratorio</th><th>Total pendiente</th><th>Estado</th></tr></thead>
-            <tbody>{g.items.map(o => <tr key={o.idCuota}><td><strong>{referencia(o.idVenta,o.numeroCuota)}</strong></td><td>{fecha(o.fechaVencimiento)}</td><td>{dinero(o.capital,o.moneda)}</td><td>{dinero(o.interesCompensatorio,o.moneda)}</td><td>{dinero(o.moraPendiente,o.moneda)}</td><td><strong>{dinero(o.importePendiente,o.moneda)}</strong></td><td><Estado>{estadoObligacion(o)}</Estado></td></tr>)}</tbody>
-          </table></div>
-        </div>)}
-        <Paginacion total={faltantes.length} pagina={paginaActiva} onCambiar={setPaginaPendientes} etiqueta="obligaciones" />
-      </> : <>
+      {tab === "pendientes" ? <div className="client-payment-note">Importes registrados. El cobro puede variar si pagas antes del vencimiento.</div> : <>
         {!pagos.length ? <Empty>{cuenta.pagos.length ? "No hay pagos que coincidan con la búsqueda." : "Todavía no hay pagos registrados."}</Empty> : <div className="client-table-scroll"><table className="client-table client-compact-table">
           <thead><tr><th>Obligación</th><th>Fecha de pago</th><th>Medio de pago</th><th>Total pagado</th><th>Detalle</th></tr></thead>
           <tbody>{pagos.slice((paginaHistorial-1)*10,paginaHistorial*10).map(p => <Fragment key={p.idPago}>
@@ -67,6 +58,20 @@ export function ClientPagosPage() {
         <Paginacion total={pagos.length} pagina={paginaHistorial} onCambiar={p => { setPaginaPagos(p); setDetalle(null); }} etiqueta="pagos" />
       </>}
     </section>
+    {tab === "pendientes" && (!todas.length ? <section className="client-panel"><Empty>No tienes pagos pendientes registrados.</Empty></section> : grupos.filter(g => g.visible).map(g => <section key={g.clave} className="client-panel client-payment-group client-payment-section" aria-label={g.titulo}>
+      <div className="client-payment-group-heading">
+        <span className={"client-payment-group-icon " + g.tono}><g.Icono size={20} aria-hidden="true" /></span>
+        <div><h3>{g.titulo}</h3><p>{g.descripcion}</p></div>
+        <span className="client-payment-count" aria-label={g.items.length + " obligaciones"}>{g.items.length}</span>
+      </div>
+      {!g.items.length ? <Empty>{g.vacio}</Empty> : <>
+        <div className="client-table-scroll"><table className="client-table client-compact-table client-obligations-table">
+          <thead><tr><th>Obligación</th><th>Vencimiento</th><th>Amortización</th><th>Interés compensatorio</th><th>Interés moratorio</th><th>Total pendiente</th><th>Estado</th></tr></thead>
+          <tbody>{g.items.slice((g.pagina-1)*10,g.pagina*10).map(o => <tr key={o.idCuota}><td><strong>{referencia(o.idVenta,o.numeroCuota)}</strong></td><td>{fecha(o.fechaVencimiento)}</td><td>{dinero(o.capital,o.moneda)}</td><td>{dinero(o.interesCompensatorio,o.moneda)}</td><td>{dinero(o.moraPendiente,o.moneda)}</td><td><strong>{dinero(o.importePendiente,o.moneda)}</strong></td><td><Estado>{estadoObligacion(o)}</Estado></td></tr>)}</tbody>
+        </table></div>
+        <Paginacion total={g.items.length} pagina={g.pagina} onCambiar={g.cambiar} etiqueta={g.clave === "vencidos" ? "pagos vencidos" : "pagos por vencer"} />
+      </>}
+    </section>))}
     <Aviso>Esta es una vista de consulta. Los pagos se registran directamente en el establecimiento.</Aviso>
   </div>;
 }

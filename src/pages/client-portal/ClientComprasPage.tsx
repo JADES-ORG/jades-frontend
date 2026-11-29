@@ -35,7 +35,7 @@ export function ClientComprasPage({ onVerPlan }: Props) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la compra" valor={estado} opciones={[["Todas", "Todos los estados"], ["Pendiente", "Pendiente"], ["En mora", "En mora"], ["Pagado", "Pagado"], ["Sin plan", "Sin plan"], ["Anulada", "Anulada"]]} onCambiar={setEstado}/></div>
+          <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la compra" valor={estado} opciones={[["Todas", "Todos los estados"], ["Pendiente", "Pendiente"], ["En mora", "En mora"], ["Pagado", "Pagado"]]} onCambiar={setEstado}/></div>
         </div>
         <ComprasTable
           key={`${query}:${estado}`}

@@ -955,3 +955,14 @@
 .client-schedule-table th:last-child, .client-schedule-table td:last-child { width: 120px; text-align: center; padding-right: 10px; }
 @media (max-width: 1150px) { .client-condition-groups { grid-template-columns: 1fr; } .client-condition-group dl { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (max-width: 640px) { .client-condition-group dl { grid-template-columns: repeat(2,minmax(0,1fr)); } .client-filters .client-search { flex-basis: 100%; } }
+
+.client-payment-group-heading { display:flex; align-items:center; gap:12px; padding:16px 18px; border-bottom:1px solid var(--client-line); }
+.client-payment-group-heading > div { flex:1; min-width:0; }
+.client-payment-section .client-payment-group-heading h3 { padding:0; border:0; font-size:15px; font-weight:700; color:var(--client-ink); margin:0 0 4px; }
+.client-payment-group-heading p { margin:0; font-size:12px; color:var(--client-muted); line-height:1.4; }
+.client-payment-group-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:10px; background:var(--color-jades-soft); color:var(--color-jades-primary); }
+.client-payment-group-icon.vencidos { background:var(--color-jades-danger-bg); color:var(--color-jades-danger); }
+.client-payment-count { padding:4px 10px; border-radius:8px; background:var(--color-jades-subtle); color:var(--client-muted); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.client-obligations-table { min-width:800px; }
+.client-obligations-table th:nth-child(n+3):nth-child(-n+6), .client-obligations-table td:nth-child(n+3):nth-child(-n+6) { text-align:right; }
+.client-obligations-table th:last-child, .client-obligations-table td:last-child { text-align:center; }
