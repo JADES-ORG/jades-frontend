@@ -93,7 +93,7 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
       onSave(actualizada, estadoModificado ? (estado === 'INACTIVO' ? 'Tienda desactivada correctamente.' : 'Tienda reactivada correctamente.') : 'Datos de la tienda actualizados correctamente.');
       onClose();
     } catch (e) {
-      const mensaje = obtenerMensajeError(e).replace('documento indicado', 'RUC indicado');
+      const mensaje = obtenerMensajeError(e);
       if (datosGuardados) onSave(actualizada, 'Datos de la tienda actualizados correctamente.');
       setError(datosGuardados ? 'Los datos se guardaron, pero no se pudo cambiar el estado. ' + mensaje : mensaje);
     } finally {
@@ -112,7 +112,7 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
 
   const campos: { campo: keyof ActualizarTiendaRequest; etiqueta: string; ayuda: string; max: number; required?: boolean; tipo?: string }[] = [
     { campo: 'nombreTienda', etiqueta: 'Nombre comercial', ayuda: 'Nombre con el que se identifica el negocio.', max: 120, required: true },
-    { campo: 'documentoTienda', etiqueta: 'RUC', ayuda: 'Ingresa los 11 dígitos del RUC del establecimiento.', max: 11, required: true },
+    { campo: 'documentoTienda', etiqueta: 'RUC', ayuda: 'Ingresa el RUC de 11 dígitos del titular o empresa. Puede compartirse entre establecimientos del mismo contribuyente.', max: 11, required: true },
     { campo: 'razonSocial', etiqueta: 'Razón social o responsable', ayuda: 'Nombre legal del negocio o de su responsable.', max: 150, required: true },
     { campo: 'giroDeNegocio', etiqueta: 'Giro de negocio', ayuda: 'Actividad principal del establecimiento. Por ejemplo: bodega, librería o ferretería.', max: 50, required: true },
     { campo: 'direccion', etiqueta: 'Dirección', ayuda: 'Ubicación del establecimiento.', max: 200, required: true },

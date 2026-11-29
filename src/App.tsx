@@ -282,7 +282,7 @@ export function App() {
 
   const handleRegisterSuccess = (nuevaTienda: TiendaRegistradaResponse) => {
     if (currentUser?.rol !== 'ADMIN_SISTEMA' || localStorage.getItem('token') !== currentUser.tokenAcceso) return;
-    setAvisoTiendas(`Tienda registrada con ID ${nuevaTienda.idTienda}. Administrador: ${nuevaTienda.correoAdministrador}.`);
+    setAvisoTiendas(`Tienda ${nuevaTienda.nombreTienda} registrada correctamente. Administrador del negocio: ${nuevaTienda.correoAdministrador}.`);
     setBusquedaTiendas('');
     setAdminTab('tiendas');
     recargarAdminTiendas();

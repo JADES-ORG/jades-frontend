@@ -79,7 +79,7 @@ export const RegistrarTiendaPage: React.FC<RegistrarTiendaPageProps> = ({
       setAdminContrasena('');
       onRegisterSuccess(nueva);
     } catch (e) {
-      setError(obtenerMensajeError(e).replace('documento indicado', 'RUC indicado'));
+      setError(obtenerMensajeError(e));
     } finally {
       setIsLoading(false);
     }
@@ -121,7 +121,7 @@ export const RegistrarTiendaPage: React.FC<RegistrarTiendaPageProps> = ({
               </div>
 
               <div>
-                <div className="mb-1 flex items-baseline gap-1"><label className="text-sm font-semibold text-slate-700" htmlFor="rt-documento-del-negocio">RUC <span className="text-jades-primary">*</span></label><AyudaCampo etiqueta="RUC" texto="Registro Único de Contribuyentes del establecimiento (11 dígitos)." /></div>
+                <div className="mb-1 flex items-baseline gap-1"><label className="text-sm font-semibold text-slate-700" htmlFor="rt-documento-del-negocio">RUC <span className="text-jades-primary">*</span></label><AyudaCampo etiqueta="RUC" texto="RUC del titular o empresa (11 dígitos). Puede compartirse entre establecimientos del mismo contribuyente." /></div>
                 <input id="rt-documento-del-negocio"
                   type="text"
                   required maxLength={11} minLength={11} inputMode="numeric" pattern="[0-9]{11}"
