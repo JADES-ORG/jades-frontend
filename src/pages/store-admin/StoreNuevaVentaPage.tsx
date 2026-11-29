@@ -56,7 +56,7 @@ function Datos({ datos }: { datos: [string, React.ReactNode][] }) {
 
 function fechaCorte(valor: string) {
   const hora = valor.split('T')[1];
-  return fecha(valor) + (hora ? ' · ' + horaCorta(hora) + ' h' : '');
+  return fecha(valor) + (hora ? ' · ' + horaCorta(hora) : '');
 }
 
 function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaResponse }) {
@@ -79,7 +79,7 @@ function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaRespo
     <div className="space-y-3">
       <h4 className="text-sm font-bold text-jades-navy">Fechas y ciclo de pago</h4>
       <Datos datos={[
-        ['Fecha de cálculo', fecha(s.fechaVenta) + ' · ' + horaCorta(s.horaVenta) + ' h'],
+        ['Fecha de cálculo', fecha(s.fechaVenta) + ' · ' + horaCorta(s.horaVenta)],
         ['Fecha de corte aplicada', fechaCorte(s.fechaCorteAsignada)],
         [plan ? 'Fin del periodo de gracia' : 'Fecha de vencimiento', fecha(plan ? plan.fechaFinGracia : s.fechaPagoAsignada)],
         [plan ? 'Primera cuota' : 'Días hasta el pago', plan ? fecha(plan.cuotas[0]?.fechaVencimiento) : u?.diasFinanciamiento ?? '—'],
@@ -110,9 +110,9 @@ function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaRespo
       <h4 className="text-sm font-bold text-jades-navy">Uso del crédito disponible</h4>
       <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
         <div><dt className="text-xs text-jades-muted">Disponible antes de la venta</dt><dd className="mt-1 font-semibold tabular-nums">{m(s.creditoDisponible)}</dd></div>
-        <div><dt className="text-xs text-jades-muted">Monto que se descontará del crédito disponible</dt><dd className="mt-1 font-semibold tabular-nums">{reservaDistinta ? 'Capital después de la gracia' : 'Monto de la compra'}</dd></div>
+        <div><dt className="text-xs text-jades-muted">Crédito que se utilizará</dt><dd className="mt-1 font-semibold tabular-nums">{m(s.capitalReservado)}</dd></div>
       </dl>
-      {reservaDistinta && <p className="mt-3 text-xs text-jades-muted">En el pago en meses, el capital incluye los intereses generados durante el periodo de gracia.</p>}
+      {reservaDistinta && <p className="mt-3 text-xs text-jades-muted">El crédito que se utilizará incluye el monto de la compra y los intereses del periodo de gracia.</p>}
     </div>
   </section>;
 }
