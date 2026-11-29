@@ -15,6 +15,7 @@ import {
 } from "../../features/client-portal/model";
 import type { DetalleVentaResponse } from "../../types/ventas";
 import { Aviso, Empty, FigmaIcon, Estado } from "../../features/client-portal/ui";
+import { TasasHistoricas } from "../../components/store-admin/TasasHistoricas";
 
 interface Props {
   idVenta: number;
@@ -91,7 +92,7 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
       </div>
       <section className="client-panel client-detail"><dl>
         <div><dt>Monto original de compra</dt><dd>{dinero(compra.total,compra.moneda)}</dd></div>
-        <div><dt>Importe pendiente registrado</dt><dd>{cuotasDe(cuenta,idVenta).length ? dinero(cuotasDe(cuenta,idVenta).filter(o => o.importePendiente > 0).reduce((s,o) => s+o.importePendiente,0),compra.moneda) : estadoCompra(cuenta,compra) === "Pagado" || estadoCompra(cuenta,compra) === "Anulada" ? dinero(0,compra.moneda) : "Por confirmar"}</dd></div>
+        <div><dt>Importe pendiente registrado</dt><dd>{estadoCompra(cuenta,compra) === "Pagado" || estadoCompra(cuenta,compra) === "Anulada" ? dinero(0,compra.moneda) : cuotasDe(cuenta,idVenta).length ? dinero(cuotasDe(cuenta,idVenta).filter(o => o.importePendiente > 0).reduce((s,o) => s+o.importePendiente,0),compra.moneda) : "Por confirmar"}</dd></div>
         <div><dt>Estado de la compra</dt><dd><Estado>{estadoCompra(cuenta,compra)}</Estado></dd></div>
       </dl></section>
       {!loading && !error && <section className="client-panel client-detail">
@@ -168,11 +169,8 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
               ["Capital original", dinero(plan.capitalVenta,plan.moneda)],
               ["Fecha de corte", fecha(plan.fechaCorte)],
               ["Fin de gracia", fecha(plan.fechaFinGracia)],
-              ["Días de gracia", plan.diasGracia == null ? "—" : String(plan.diasGracia)],
               ["Interés de gracia", dinero(plan.interesGracia,plan.moneda)],
               ["Intereses del financiamiento", dinero(plan.interesesTotales,plan.moneda)],
-              ["Tasa efectiva mensual", porcentaje(plan.tasaEfectivaMensual)],
-              ["Tasa efectiva diaria", porcentaje(plan.tasaEfectivaDiaria)],
               ["Cuota base", dinero(plan.cuotaBase,plan.moneda)],
             ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </section>
@@ -280,6 +278,7 @@ export function ClientPlanPagosPage({ idVenta, onBackToCompras }: Props) {
           </section>
         </>
       ) : null}
+      {!loading && !error && (plan || pagoUnico) && <section className="client-panel client-detail"><TasasHistoricas plan={plan} unico={pagoUnico} /></section>}
       <Aviso>
         Solo consulta. Para efectuar un pago, comunícate con {cuenta.comercio}.
         No se aceptan pagos parciales.

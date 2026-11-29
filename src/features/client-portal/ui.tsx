@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Info } from "lucide-react";
 import { useState } from "react";
 import { Paginacion } from "../../components/shared/Paginacion";
 import { useCuentaCliente } from "./state";
@@ -30,21 +31,13 @@ export function FigmaIcon({
 }
 export function Aviso({
   children,
-  pagos = false,
 }: {
   children: ReactNode;
   pagos?: boolean;
 }) {
   return (
     <div className="client-notice">
-      {pagos ? (
-        <span className="client-info-symbol">
-          <FigmaIcon frame="14-601" name="imgEllipse" />
-          <span>i</span>
-        </span>
-      ) : (
-        <FigmaIcon name="imgIconoInfo" />
-      )}
+      <Info size={18} aria-hidden="true" className="shrink-0" />
       <span>{children}</span>
     </div>
   );

@@ -62,10 +62,12 @@ function PortalTienda({ tiendas, idTienda, onSelectTienda, onLogout }: PortalTie
   const navigate = (next: ClientTab) => {
     setTab(next);
     setIdVenta(null);
+    window.scrollTo({ top: 0 });
   };
   const verPlan = (id: number) => {
     setIdVenta(id);
     setTab("compras");
+    window.scrollTo({ top: 0 });
   };
   return (
     <ClientPortalLayout

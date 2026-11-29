@@ -1,8 +1,9 @@
 import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { useState } from "react";
+import { Search } from "lucide-react";
 import { useCuentaCliente } from "../../features/client-portal/state";
 import { coincide, estadoCompra } from "../../features/client-portal/model";
-import { ComprasTable, FigmaIcon } from "../../features/client-portal/ui";
+import { ComprasTable } from "../../features/client-portal/ui";
 
 interface Props {
   onVerPlan: (idVenta: number) => void;
@@ -26,7 +27,7 @@ export function ClientComprasPage({ onVerPlan }: Props) {
       <section className="client-panel">
         <div className="client-filters">
           <label className="client-search">
-            <FigmaIcon frame="14-146" name="imgIconoSearch" />
+            <Search size={17} aria-hidden="true" />
             <input
               aria-label="Buscar compra"
               placeholder="Buscar por código o fecha"
