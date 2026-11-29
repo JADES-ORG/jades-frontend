@@ -104,27 +104,28 @@ export function SelectorFiltro<T extends string>({ nombre, valor, opciones, onCa
 
 export const mesesFiltro = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-export function CalendarioMes({ anioConsulta, onAnio, mes, anio, onMes }: { anioConsulta: number; onAnio: (anio: number) => void; mes: string; anio: string; onMes: (mes: string, anio: string) => void }) {
+export function CalendarioMes({ anioConsulta, onAnio, mes, anio, onMes, maximo }: { anioConsulta: number; onAnio: (anio: number) => void; mes: string; anio: string; onMes: (mes: string, anio: string) => void; maximo?: string }) {
   return <div className="space-y-2 p-2">
     <div className="flex items-center justify-between gap-2">
       <button type="button" aria-label="Año anterior" disabled={anioConsulta <= 1} onClick={() => onAnio(anioConsulta - 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronLeft aria-hidden="true" className="size-4"/></button>
       <span className="text-sm font-bold tabular-nums text-jades-ink">{anioConsulta}</span>
-      <button type="button" aria-label="Año siguiente" disabled={anioConsulta >= 9999} onClick={() => onAnio(anioConsulta + 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronRight aria-hidden="true" className="size-4"/></button>
+      <button type="button" aria-label="Año siguiente" disabled={anioConsulta >= (maximo ? Number(maximo.slice(0, 4)) : 9999)} onClick={() => onAnio(anioConsulta + 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronRight aria-hidden="true" className="size-4"/></button>
     </div>
     <div className="grid grid-cols-3 gap-1">
       {mesesFiltro.map((nombre, i) => {
         const valor = String(i + 1).padStart(2, '0');
         const elegido = Number(anio) === anioConsulta && mes === valor;
-        return <button key={nombre} type="button" aria-label={nombre + ' de ' + anioConsulta} aria-pressed={elegido} onClick={() => onMes(valor, String(anioConsulta).padStart(4, '0'))} className={'min-h-9 rounded-lg px-2 py-2 text-sm transition ' + (elegido ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>{nombre.slice(0, 3)}.</button>;
+        const fueraDeRango = !!maximo && String(anioConsulta).padStart(4, '0') + '-' + valor > maximo;
+        return <button key={nombre} type="button" aria-label={nombre + ' de ' + anioConsulta} aria-pressed={elegido} disabled={fueraDeRango} onClick={() => onMes(valor, String(anioConsulta).padStart(4, '0'))} className={'min-h-9 rounded-lg px-2 py-2 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ' + (elegido ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>{nombre.slice(0, 3)}.</button>;
       })}
     </div>
   </div>;
 }
 
-export function SelectorMes({ nombre, valor, onCambiar }: { nombre: string; valor: string; onCambiar: (valor: string) => void }) {
+export function SelectorMes({ nombre, valor, onCambiar, maximo }: { nombre: string; valor: string; onCambiar: (valor: string) => void; maximo?: string }) {
   const [anio, mes] = valor.split('-');
   const [anioConsulta, setAnioConsulta] = useState(Number(anio));
   return <DesplegableFiltro nombre={nombre} etiqueta={mesesFiltro[Number(mes) - 1] + ' de ' + anio} activo={false} calendario alAbrir={() => setAnioConsulta(Number(anio))}>
-    {cerrar => <CalendarioMes anioConsulta={anioConsulta} onAnio={setAnioConsulta} mes={mes} anio={anio} onMes={(nuevoMes, nuevoAnio) => { onCambiar(nuevoAnio + '-' + nuevoMes); cerrar(); }}/>}
+    {cerrar => <CalendarioMes anioConsulta={anioConsulta} onAnio={setAnioConsulta} mes={mes} anio={anio} maximo={maximo} onMes={(nuevoMes, nuevoAnio) => { onCambiar(nuevoAnio + '-' + nuevoMes); cerrar(); }}/>}
   </DesplegableFiltro>;
 }

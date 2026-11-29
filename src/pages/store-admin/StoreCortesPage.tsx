@@ -79,6 +79,11 @@ function ahoraLima() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date()).replace(' ', 'T');
 }
 
+function siguientePeriodo(periodo: string) {
+  const [anio, mes] = periodo.split('-').map(Number);
+  return String(anio + (mes === 12 ? 1 : 0)).padStart(4, '0') + '-' + String(mes === 12 ? 1 : mes + 1).padStart(2, '0');
+}
+
 function normalizarMomento(valor: string) {
   return valor.length === 16 ? valor + ':00' : valor.slice(0, 19);
 }
@@ -100,6 +105,12 @@ function estadoCorte(corte: CorteResponse, ahora: string) {
   if (corte.calendarioIncompleto || fechas.some(f => !f.includes('T')) || !corte.cierres) return 'Por verificar';
   const generados = new Set(corte.cierres.filter(c => c.fechaGeneracion).map(c => normalizarMomento(c.fechaCorte)));
   return fechas.every(f => generados.has(f)) ? 'Cerrado' : 'Pendiente de generación';
+}
+
+function tonoEstadoCorte(estado: string) {
+  if (estado === 'Cerrado') return 'bg-jades-soft text-jades-primary';
+  if (estado === 'Pendiente de generación' || estado === 'Por verificar') return 'bg-jades-warning-bg text-jades-warning';
+  return 'bg-jades-subtle text-jades-muted';
 }
 
 function registroGeneracion(corte: CorteResponse) {
@@ -149,6 +160,7 @@ function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], f
     ...(cliente ? [cliente.nombreCliente + ' · DNI ' + cliente.documentoCliente] : []),
     'Periodo: ' + nombrePeriodo + ' · Actualizado al ' + fecha(dia),
     'Moneda: ' + (moneda === 'PEN' ? 'Soles (PEN)' : moneda === 'USD' ? 'Dólares (USD)' : 'Soles y dólares'),
+    ...(ciclo > dia.slice(0, 7) ? ['Periodo preliminar · Importes sujetos a cambios hasta el corte.'] : []),
   ];
   const resumen: HojaExcel = {
     nombre: 'Resumen', encabezados: ['Indicador', ...monedas], anchos: [46, ...monedas.map(() => 25)], filtro: false, filasImportes: [], monedasColumnas: monedas,
@@ -330,8 +342,12 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
           <p className="text-xs text-jades-muted">{fechas.length === 1 ? 'Fecha y hora de corte' : 'Fechas de corte del periodo'}</p>
           <p className="mt-1 break-words font-semibold text-jades-ink">{fechas.length ? fechas.map(fechaConHora).join(' · ') : 'No disponible'}</p>
         </div>
-        <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (estado === 'Cerrado' ? 'bg-jades-soft text-jades-primary' : 'bg-jades-subtle text-jades-muted')}>{estado}</span>
+        <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + tonoEstadoCorte(estado)}>{estado}</span>
       </div>
+      {estado === 'Preliminar' && <div className="flex items-start gap-3 rounded-lg border border-jades-line bg-jades-soft p-4 text-sm text-jades-ink">
+        <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-jades-primary"/>
+        <div><p className="font-semibold">Reporte preliminar</p><p className="mt-1 text-xs leading-relaxed text-jades-muted">Incluye las operaciones registradas hasta hoy. Los importes pueden variar hasta el corte; no se proyecta la mora futura.</p></div>
+      </div>}
       <section className="grid gap-3 md:grid-cols-3">
         <div className="flex flex-col justify-center rounded-xl bg-jades-navy p-5 text-white">
           <div className="mb-2 flex items-center gap-2 text-emerald-100"><Wallet className="size-5"/><p className="text-sm font-medium">Total pendiente de cobro</p></div>
@@ -411,7 +427,11 @@ function DetalleClienteCorte({ corte, filas, dia, ahora, onClose, onVenta, onObl
 export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const [ahora, setAhora] = useState(ahoraLima);
   const hoy = ahora.slice(0, 10);
-  const [ciclo, setCiclo] = useState(hoy.slice(0, 7));
+  const periodoActual = hoy.slice(0, 7);
+  const periodoMaximo = siguientePeriodo(periodoActual);
+  const [ciclo, setCiclo] = useState(periodoActual);
+  const periodoValido = !!ciclo && ciclo <= periodoMaximo;
+  const periodoPreliminar = ciclo > periodoActual;
   const dia = hoy;
   const [intento, setIntento] = useState(0);
   const [consulta, setConsulta] = useState<{ clave: string; datos: CorteResponse[]; error: string; consultado?: string; ventas?: VentaResponse[]; errorVentas?: string }>();
@@ -433,7 +453,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   }, []);
 
   useEffect(() => {
-    if (!ciclo || ciclo > hoy.slice(0, 7)) return;
+    if (!periodoValido) return;
     const controller = new AbortController();
     const horaConsulta = ahoraLima();
     consultarCorteTienda(idTienda, { ciclo, fechaEvaluacion: dia }, controller.signal)
@@ -455,7 +475,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
       })
       .catch((error: unknown) => { if (!controller.signal.aborted) setConsulta({ clave, datos: [], error: obtenerMensajeError(error) }); });
     return () => controller.abort();
-  }, [idTienda, ciclo, dia, hoy, clave, intento]);
+  }, [idTienda, ciclo, dia, clave, intento, periodoValido]);
 
   const hayCierrePendiente = (resultado?.datos ?? []).some(corte => {
     if (!corte.cierres) return false;
@@ -487,18 +507,22 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><h2 className="text-xl font-bold text-jades-ink">Cortes y cobranzas</h2><p className="mt-1 text-sm text-jades-muted">Consulta los reportes de facturación y cobranza de tus clientes.</p></div>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="grid min-w-[205px] gap-1.5 text-xs font-semibold text-jades-muted"><span>Periodo de facturación</span><SelectorMes nombre="Periodo de facturación" valor={ciclo} onCambiar={valor => { setCiclo(valor); setPagina(1); }}/></div>
+        <div className="grid min-w-[205px] gap-1.5 text-xs font-semibold text-jades-muted"><span>Periodo de facturación</span><SelectorMes nombre="Periodo de facturación" valor={ciclo} maximo={periodoMaximo} onCambiar={valor => { setCiclo(valor); setPagina(1); }}/></div>
       </div>
     </header>
     <p className="flex items-center gap-2 text-xs text-jades-muted"><Clock aria-hidden="true" className="size-4"/> Saldos actualizados al {fecha(dia)} · El estado de cada corte se confirma con el registro del servidor.</p>
-    {(!ciclo || ciclo > hoy.slice(0, 7)) && <p role="alert" className="text-sm text-red-700">Selecciona el periodo actual o uno anterior.</p>}
-    {ciclo && ciclo <= hoy.slice(0, 7) && !resultado && <p role="status" className="text-sm text-jades-muted">Consultando el corte…</p>}
+    {!periodoValido && <p role="alert" className="text-sm text-red-700">Selecciona un periodo anterior, el actual o el siguiente.</p>}
+    {periodoValido && periodoPreliminar && <div className="flex items-start gap-3 rounded-xl border border-jades-line bg-jades-soft p-4">
+      <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-jades-primary"/>
+      <div><p className="text-sm font-semibold text-jades-ink">Periodo preliminar</p><p className="mt-1 text-xs leading-relaxed text-jades-muted">Consulta las compras y obligaciones ya registradas para el próximo corte, junto con las deudas anteriores. Los importes pueden variar hasta el cierre y la mora se calcula al día de hoy.</p></div>
+    </div>}
+    {periodoValido && !resultado && <p role="status" className="text-sm text-jades-muted">Consultando el corte…</p>}
     {resultado?.error && <p role="alert" className="text-sm text-red-700">{resultado.error} <button className="font-semibold underline" onClick={() => setIntento(n => n + 1)}>Reintentar</button></p>}
     {resultado && !resultado.error && <>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-[14px]">
         {[
-          { titulo: 'Total por cobrar', icono: Wallet, destacado: true, tono: 'bg-white/10 text-white', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalExigible'), m)), descripcion: 'Obligaciones pendientes del corte' },
-          { titulo: 'Total cobrado', icono: CircleCheck, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalPagadoListado'), m)), descripcion: 'Pagos registrados en el corte' },
+          { titulo: 'Total por cobrar', icono: Wallet, destacado: true, tono: 'bg-white/10 text-white', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalExigible'), m)), descripcion: periodoPreliminar ? 'Pendiente del próximo ciclo y anteriores' : 'Obligaciones pendientes del corte' },
+          { titulo: 'Total cobrado', icono: CircleCheck, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: monedas.map(m => dinero(montoResumen(cortes, m, 'totalPagadoListado'), m)), descripcion: periodoPreliminar ? 'Pagos registrados hasta hoy' : 'Pagos registrados en el corte' },
           { titulo: 'Total vencido', icono: AlertTriangle, destacado: false, tono: 'bg-jades-danger-bg text-jades-danger', importes: monedas.map(m => dinero(totalVencido(cortes, m), m)), descripcion: 'Deuda fuera de plazo' },
           { titulo: 'Clientes con deuda', icono: Users, destacado: false, tono: 'bg-jades-soft text-jades-primary', importes: [String(clientesConDeuda(cortes))], descripcion: cortes.reduce((s, c) => s + c.obligaciones.filter(o => o.totalPagar > 0).length, 0) + ' obligaciones por cobrar' },
         ].map(({ titulo, icono: Icono, destacado, tono, importes, descripcion }) => <div key={titulo} className={'flex min-w-0 flex-col gap-3 rounded-xl border p-4 ' + (destacado ? 'border-jades-primary bg-jades-navy text-white' : 'border-jades-line bg-white text-jades-ink')}>
@@ -530,7 +554,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
             <tbody className="divide-y divide-jades-line">
               {filtradas.slice((paginaActual - 1) * 10, paginaActual * 10).map(corte => <tr key={corte.idCliente + '-' + corte.moneda} className="transition hover:bg-jades-subtle">
                 <td className="break-words px-4 py-4"><strong className="block text-jades-ink">{corte.nombreCliente}</strong><p className="mt-1 text-xs text-jades-muted">DNI {corte.documentoCliente} · {corte.moneda}</p></td>
-                <td className="px-4 py-4"><p>{etiquetaCorte(corte)}</p><span className={'mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ' + (estadoCorte(corte, ahora) === 'Cerrado' ? 'bg-jades-soft text-jades-primary' : 'bg-jades-subtle text-jades-muted')}>{estadoCorte(corte, ahora)}</span></td>
+                <td className="px-4 py-4"><p>{etiquetaCorte(corte)}</p><span className={'mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ' + tonoEstadoCorte(estadoCorte(corte, ahora))}>{estadoCorte(corte, ahora)}</span></td>
                 <td className="break-words px-4 py-4 font-bold tabular-nums text-jades-ink">{dinero(corte.resumen.totalExigible, corte.moneda)}</td>
                 <td className="break-words px-4 py-4 tabular-nums">{dinero(corte.resumen.totalPagadoListado, corte.moneda)}</td>
                 <td className={'break-words px-4 py-4 tabular-nums ' + (totalVencido([corte], corte.moneda) > 0 ? 'font-semibold text-jades-danger' : 'text-jades-muted')}>{dinero(totalVencido([corte], corte.moneda), corte.moneda)}</td>
