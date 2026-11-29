@@ -142,7 +142,7 @@ function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaRespo
 function ProductosConfirmacion({ simulacion: s }: { simulacion: SimulacionVentaResponse }) {
   return <div className="divide-y divide-jades-line text-sm">
     {s.detalles.map(d => <div key={d.idProducto} className="flex items-start justify-between gap-3 py-3">
-      <div className="min-w-0"><p className="break-words font-medium text-jades-ink">{d.cantidad} × {d.nombreProducto}</p><p className="mt-0.5 text-xs text-jades-muted">{dinero(d.precioUnitario, s.moneda)} por unidad de medida</p></div>
+      <div className="min-w-0"><p className="break-words font-medium text-jades-ink">{d.cantidad} × {d.nombreProducto}</p><p className="mt-0.5 text-xs text-jades-muted">Precio unitario: {dinero(d.precioUnitario, s.moneda)}</p></div>
       <strong className="shrink-0 tabular-nums">{dinero(d.subtotal, s.moneda)}</strong>
     </div>)}
   </div>;
@@ -185,6 +185,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   const [recargaSaldoFinal, setRecargaSaldoFinal] = useState(0);
   const [actualizandoSaldo, setActualizandoSaldo] = useState(false);
   const [errorSaldo, setErrorSaldo] = useState('');
+  const [intentoSaldo, setIntentoSaldo] = useState(0);
   const saldoVigente = condicion !== null && Number.isFinite(condicion.creditoDisponible) && condicion.creditoDisponible >= 0;
 
 
@@ -339,21 +340,27 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   const reserva = simulacion?.capitalReservado;
   const restante = saldoVigente && condicion && reserva !== undefined ? Math.max(0, condicion.creditoDisponible - reserva) : null;
 
-  async function actualizarSaldo() {
-    if (!cliente || !condicion || actualizandoSaldo) return;
+  const idClienteConfirmacion = cliente?.id;
+  useEffect(() => {
+    if (paso !== 4 || idClienteConfirmacion == null || venta) return;
+    const controller = new AbortController();
     setActualizandoSaldo(true);
     setErrorSaldo('');
-    try {
-      const saldo = await consultarCreditoDisponible(idTienda, cliente.id);
-      setCondicion(anterior => anterior?.idCliente === saldo.idCliente ? { ...anterior, ...saldo } : anterior);
-    } catch (e) {
-      setErrorSaldo(obtenerMensajeError(e));
-    } finally {
-      setActualizandoSaldo(false);
-    }
-  }
+    consultarCreditoDisponible(idTienda, idClienteConfirmacion, controller.signal)
+      .then(saldo => {
+        if (controller.signal.aborted) return;
+        setCondicion(anterior => anterior?.idCliente === saldo.idCliente ? { ...anterior, ...saldo } : anterior);
+      })
+      .catch(e => {
+        if (!controller.signal.aborted) setErrorSaldo(obtenerMensajeError(e));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setActualizandoSaldo(false);
+      });
+    return () => controller.abort();
+  }, [paso, idTienda, idClienteConfirmacion, intentoSaldo, venta]);
 
-  const listo = !actualizandoSaldo && puedeAvanzar && modalidadValida && !!simulacion && !superaLimite && (modalidad === 'MENSUAL' ? !!simulacion.cronograma : !!simulacion.pagoUnico);
+  const listo = !actualizandoSaldo && (paso !== 4 || !errorSaldo) && puedeAvanzar && modalidadValida && !!simulacion && !superaLimite && (modalidad === 'MENSUAL' ? !!simulacion.cronograma : !!simulacion.pagoUnico);
   async function confirmar() {
     if (!solicitud || !listo || envioEnCurso.current || venta) return;
     envioEnCurso.current = true; setRegistrando(true); setError('');
@@ -603,11 +610,11 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
       </section>
       <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={secundario + ' bg-white'} onClick={() => { invalidaSimulacion(); setPaso(2); }}>Atrás</button>
-        <button type="button" className={principal} disabled={!listo || simulando} onClick={() => setPaso(4)}>Continuar</button>
+        <button type="button" className={principal} disabled={!listo || simulando} onClick={() => { setActualizandoSaldo(true); setErrorSaldo(''); setPaso(4); }}>Continuar</button>
       </div>
     </>}
     {paso === 4 && <>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]">
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section className={panel}>
           <div><h3 className="font-bold">4. Revisa y confirma la venta</h3><p className="mt-1 text-[13px] text-jades-muted">Verifica los datos antes de registrar el crédito.</p></div>
           <div className="space-y-2">
@@ -626,41 +633,53 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
               <h4 className="text-xs font-semibold uppercase tracking-wide text-jades-muted">Plan de pagos</h4>
               <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-jades-line bg-jades-line text-sm sm:grid-cols-2">
                 {([
-                  ['Modalidad', modalidad === 'UNICO' ? 'Pago único del ciclo' : cuotas + ' cuotas · método francés'],
-                  [modalidad === 'UNICO' ? 'Fecha de vencimiento' : 'Primera cuota', fecha(simulacion.cronograma?.cuotas[0]?.fechaVencimiento ?? simulacion.fechaPagoAsignada)],
-                  ['Tasa pactada', condicion ? resumenTasaCompensatoria(condicion) : '—'],
+                  ['Modalidad', modalidad === 'UNICO' ? 'Pago único del ciclo' : cuotas + (cuotas === 1 ? ' cuota' : ' cuotas') + ' · método francés'],
+                  ...(simulacion.cronograma ? [
+                    ['Cuota mensual base', m(simulacion.cronograma.cuotaBase)],
+                    ['Primera fecha de pago', fecha(simulacion.cronograma.cuotas[0]?.fechaVencimiento)],
+                    ['Última fecha de pago', fecha(simulacion.cronograma.cuotas[simulacion.cronograma.cuotas.length - 1]?.fechaVencimiento)],
+                  ] : [['Fecha de vencimiento', fecha(simulacion.fechaPagoAsignada)]]),
+                  ['Tasa de interés pactada', condicion ? (condicion.tipoTasa === 'NOMINAL' ? 'Nominal ' : 'Efectiva ') + etiquetaPeriodo(condicion.periodoTasa).toLowerCase() + ': ' + new Intl.NumberFormat('es-PE', { style: 'percent', maximumFractionDigits: 7 }).format(condicion.tasaInteres) + (condicion.tipoTasa === 'NOMINAL' && condicion.capitalizacionTasa ? ' · cap. ' + etiquetaPeriodo(condicion.capitalizacionTasa).toLowerCase() : '') : '—'],
                   ['Fecha de corte aplicada', fechaCorte(simulacion.fechaCorteAsignada)],
                 ] as const).map(([label, valor]) => <div key={label} className="min-w-0 bg-white p-4"><dt className="text-xs text-jades-muted">{label}</dt><dd className="mt-1 break-words font-semibold">{valor}</dd></div>)}
               </dl>
+              {simulacion.cronograma && simulacion.cronograma.cuotas.length > 0 && Math.round(simulacion.cronograma.cuotas[simulacion.cronograma.cuotas.length - 1].cuota * 100) !== Math.round(simulacion.cronograma.cuotaBase * 100) && <p className="text-xs text-jades-muted">Importe de la última cuota: {m(simulacion.cronograma.cuotas[simulacion.cronograma.cuotas.length - 1].cuota)}.</p>}
             </div>
           </>}
         </section>
-        {simulacion && <aside className="space-y-4 rounded-[13px] bg-jades-navy p-5 text-white sm:p-6">
-          <h3 className="text-sm font-bold">Resumen de la venta</h3>
+        {simulacion && <aside className="flex min-w-0 flex-col gap-5 rounded-[13px] bg-jades-navy p-5 text-white sm:p-6">
+          <h3 className="text-base font-bold">Resumen de la venta</h3>
           <dl className="space-y-3 text-sm">
             <div className="flex justify-between gap-2"><dt className="text-emerald-100/80">Monto de la compra</dt><dd className="font-semibold tabular-nums">{m(simulacion.capitalVenta)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-emerald-100/80">Intereses totales</dt><dd className="font-semibold tabular-nums">{m(Math.round((simulacion.totalPagar - simulacion.capitalVenta) * 100) / 100)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-emerald-100/80">Intereses totales</dt><dd className="font-semibold tabular-nums">+ {m(Math.round((simulacion.totalPagar - simulacion.capitalVenta) * 100) / 100)}</dd></div>
           </dl>
           <div className="border-y border-white/15 py-4">
             <p className="text-xs text-emerald-100/80">Total a pagar (sin mora)</p>
             <p className="mt-1 break-words text-3xl font-bold tabular-nums">{m(simulacion.totalPagar)}</p>
           </div>
-          <div className="space-y-2">
-            <p className="text-xs text-emerald-100/80">Crédito disponible después de esta venta</p>
-            <p className="break-words text-xl font-bold tabular-nums">{restante === null ? '—' : m(restante)}</p>
-            <p className="text-xs leading-relaxed text-emerald-100/80">Disponible antes: {condicion ? m(condicion.creditoDisponible) : '—'}.</p>
-            {Math.round(simulacion.capitalReservado * 100) !== Math.round(simulacion.capitalVenta * 100) && <p className="text-xs leading-relaxed text-emerald-100/80">Monto que ocupa el crédito, incluida la gracia: {m(simulacion.capitalReservado)}.</p>}
+          <div className="space-y-4">
+            <dl className="space-y-3 text-sm">
+              <div className="flex flex-wrap justify-between gap-2"><dt className="text-emerald-100/80">Crédito disponible antes</dt><dd className="font-semibold tabular-nums">{actualizandoSaldo || errorSaldo || !condicion ? '—' : m(condicion.creditoDisponible)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-2"><dt className="text-emerald-100/80">Crédito que se utilizará</dt><dd className="font-semibold tabular-nums">− {m(simulacion.capitalReservado)}</dd></div>
+            </dl>
+            {simulacion.cronograma && <p className="text-xs leading-relaxed text-emerald-100/80">Incluye el monto de la compra y los intereses del periodo de gracia.</p>}
+          </div>
+          <div className="mt-auto space-y-3">
+            <div className="rounded-lg bg-jades-navy-soft p-4">
+              <p className="text-xs text-emerald-100/80">Crédito disponible después de la venta</p>
+              <p className="mt-1 break-words text-2xl font-bold tabular-nums">{actualizandoSaldo || errorSaldo || restante === null || superaLimite ? '—' : m(restante)}</p>
+            </div>
+            {actualizandoSaldo && <p role="status" className="flex items-center gap-2 text-xs text-emerald-100"><LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin"/> Verificando crédito disponible...</p>}
             {listo && <p className="flex items-center gap-1.5 text-xs text-emerald-100"><CheckCircle aria-hidden="true" className="size-4 shrink-0"/> Venta dentro del límite disponible</p>}
           </div>
-          <button type="button" className="text-xs font-medium text-emerald-100 underline underline-offset-4 disabled:opacity-50" disabled={actualizandoSaldo || registrando} onClick={actualizarSaldo}>{actualizandoSaldo ? 'Consultando saldo...' : 'Verificar crédito disponible'}</button>
         </aside>}
       </div>
-      {errorSaldo && <p role="alert" className="text-xs text-red-700">{errorSaldo}</p>}
+      {errorSaldo && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>No se pudo verificar el crédito disponible: {errorSaldo}</p><button type="button" className={secundario + ' bg-white'} onClick={() => { setActualizandoSaldo(true); setErrorSaldo(''); setIntentoSaldo(n => n + 1); }}>Reintentar consulta</button></div>}
       {!listo && !actualizandoSaldo && aviso('Revisa la disponibilidad de crédito y los datos de la venta antes de confirmar.')}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={secundario + ' bg-white'} disabled={registrando || actualizandoSaldo} onClick={() => { invalidaSimulacion(); setPaso(3); }}>Atrás</button>
-        <button type="button" className={principal} disabled={!listo || registrando} onClick={confirmar}>{registrando ? 'Registrando...' : 'Confirmar crédito'}</button>
+        <button type="button" className={principal} disabled={!listo || registrando} onClick={confirmar}>{registrando ? 'Registrando...' : 'Confirmar venta'}</button>
       </div>
     </>}
     </>}
