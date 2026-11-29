@@ -1,3 +1,4 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { useState } from "react";
 import { useCuentaCliente } from "../../features/client-portal/state";
 import { coincide, estadoCompra } from "../../features/client-portal/model";
@@ -35,18 +36,7 @@ export function ClientComprasPage({ onVerPlan, busqueda = "" }: Props) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <label className="client-select">
-            <span className="sr-only">Filtrar compras por estado</span>
-            <select value={estado} onChange={(e) => setEstado(e.target.value)}>
-              <option value="Todas">Todas las obligaciones</option>
-              {["Pendiente", "En mora", "Pagado", "Sin plan", "Anulada"].map(
-                (s) => (
-                  <option key={s}>{s}</option>
-                ),
-              )}
-            </select>
-            <FigmaIcon frame="14-146" name="imgIconoChevronDown" />
-          </label>
+          <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la compra" valor={estado} opciones={[["Todas", "Todas las obligaciones"], ["Pendiente", "Pendiente"], ["En mora", "En mora"], ["Pagado", "Pagado"], ["Sin plan", "Sin plan"], ["Anulada", "Anulada"]]} onCambiar={setEstado}/></div>
         </div>
         <ComprasTable
           key={`${query}:${busqueda}:${estado}`}

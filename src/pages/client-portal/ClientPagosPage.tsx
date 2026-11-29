@@ -1,3 +1,4 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { useState } from "react";
 import { Paginacion } from "../../components/shared/Paginacion";
 import { useCuentaCliente } from "../../features/client-portal/state";
@@ -42,10 +43,7 @@ export function ClientPagosPage() {
       </div>
       <div className="client-filters client-panel">
         <label className="client-search"><input aria-label="Buscar obligación" placeholder="Buscar por crédito o venta" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaPendientes(1); setPaginaPagos(1); }} /></label>
-        <label className="client-select"><select aria-label="Estado de la obligación" value={estado} onChange={e => { setEstado(e.target.value); setPaginaPendientes(1); }}>
-          <option value="todos">Todas las obligaciones</option>
-          {['En mora', 'Vence hoy', 'Programada', 'Próxima'].map(valor => <option key={valor}>{valor}</option>)}
-        </select></label>
+        <div className="w-full sm:w-56"><SelectorFiltro nombre="Estado de la obligación" valor={estado} opciones={[["todos", "Todas las obligaciones"], ["En mora", "En mora"], ["Vence hoy", "Vence hoy"], ["Programada", "Programada"], ["Próxima", "Próxima"]]} onCambiar={valor => { setEstado(valor); setPaginaPendientes(1); }}/></div>
       </div>
       <Aviso pagos>
         Esta es una vista de consulta. Para registrar un pago, comunícate con el

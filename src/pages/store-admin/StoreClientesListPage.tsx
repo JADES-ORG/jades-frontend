@@ -1,5 +1,6 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import React, { useEffect, useState } from 'react';
-import { Search, ChevronDown, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { Search, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { consultarCondicionCrediticia, consultarCuentaCorriente, listarClientes } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
 import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
@@ -186,20 +187,7 @@ export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
                         />
                     </div>
                     <div className="relative w-full sm:w-48">
-                        <select
-                            aria-label="Filtrar por estado del cliente"
-                            value={filtro}
-                            onChange={(e) => {
-                                setFiltro(e.target.value as Filtro);
-                                setPagina(1);
-                            }}
-                            className="w-full appearance-none px-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-slate-700 font-medium focus:outline-none focus:border-jades-primary pr-8 cursor-pointer"
-                        >
-                            <option value="TODOS">Todos los clientes</option>
-                            <option value="ACTIVOS">Activos</option>
-                            <option value="INACTIVOS">Inactivos</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <SelectorFiltro<Filtro> nombre="Estado del cliente" valor={filtro} opciones={[["TODOS", "Todos los clientes"], ["ACTIVOS", "Activos"], ["INACTIVOS", "Inactivos"]]} onCambiar={valor => { setFiltro(valor); setPagina(1); }}/>
                     </div>
                 </div>
 

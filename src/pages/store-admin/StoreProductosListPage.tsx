@@ -1,6 +1,7 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { Paginacion } from '../../components/shared/Paginacion';
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Search, ChevronDown, Package, ExternalLink } from 'lucide-react';
+import { Plus, Search, Package, ExternalLink } from 'lucide-react';
 import { ImagenProducto, ProductoModal, type ProductoData } from '../../components/store-admin/ProductoModal';
 import { actualizarProducto, desactivarProducto, listarProductos, reactivarProducto, registrarProducto } from '../../api/productos';
 import { obtenerMensajeError } from '../../api/errores';
@@ -207,30 +208,10 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({ 
 
           <div className="grid w-full grid-cols-2 gap-3 sm:ml-auto sm:w-auto sm:flex sm:items-center">
             <div className="relative min-w-0 sm:w-44">
-              <select
-                value={tipoFilter}
-                aria-label="Tipo de producto o servicio"
-                onChange={e => { setTipoFilter(e.target.value); setPagina(1); }}
-                className="w-full appearance-none px-3.5 py-2 pr-9 bg-white border border-jades-line rounded-lg text-sm text-jades-ink font-medium focus:outline-none focus:border-jades-primary cursor-pointer"
-              >
-                <option value="TODOS">Todos los tipos</option>
-                <option value="Producto">Producto</option>
-                <option value="Servicio">Servicio</option>
-              </select>
-              <ChevronDown aria-hidden="true" className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <SelectorFiltro nombre="Tipo de producto o servicio" valor={tipoFilter} opciones={[["TODOS", "Todos los tipos"], ["Producto", "Producto"], ["Servicio", "Servicio"]]} onCambiar={valor => { setTipoFilter(valor); setPagina(1); }}/>
             </div>
             <div className="relative min-w-0 sm:w-44">
-              <select
-                aria-label="Estado del producto o servicio"
-                value={estadoFiltro}
-                onChange={e => { setEstadoFiltro(e.target.value); setPagina(1); }}
-                className="w-full appearance-none px-3.5 py-2 pr-9 bg-white border border-jades-line rounded-lg text-sm text-jades-ink font-medium focus:outline-none focus:border-jades-primary cursor-pointer"
-              >
-                <option value="TODOS">Todos los estados</option>
-                <option value="Activo">Activos</option>
-                <option value="Inactivo">Inactivos</option>
-              </select>
-              <ChevronDown aria-hidden="true" className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <SelectorFiltro nombre="Estado del producto o servicio" valor={estadoFiltro} opciones={[["TODOS", "Todos los estados"], ["Activo", "Activos"], ["Inactivo", "Inactivos"]]} onCambiar={valor => { setEstadoFiltro(valor); setPagina(1); }}/>
             </div>
           </div>
         </div>

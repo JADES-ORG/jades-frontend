@@ -1,17 +1,14 @@
 import { Paginacion } from '../../components/shared/Paginacion';
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { useState, type FC } from 'react';
+import { CalendarioMes, DesplegableFiltro, mesesFiltro, OpcionFiltro, SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import {
   Clock,
   AlertTriangle,
   Calendar,
   Search,
-  ChevronDown,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  ChevronLeft,
-  ChevronRight,
-  Check,
   X,
 } from 'lucide-react';
 import { consultarCreditoDisponible } from '../../api/clientes';
@@ -25,6 +22,7 @@ import { RegistrarPagoModal } from '../../components/store-admin/RegistrarPagoMo
 import { dinero, fecha, hoyLima } from '../../features/client-portal/model';
 import { historialDeCuenta, obligacionesPendientes, proximosSieteDias, useCuentasTienda, type ObligacionCobro } from '../../features/cobranzas/cuentas';
 
+type MonedaFiltro = Moneda | 'TODAS';
 type EstadoFiltro = 'TODOS' | 'PENDIENTES' | 'MORA' | 'PAGADOS';
 type PeriodoFiltro = 'TODAS' | 'HOY' | 'PROXIMOS' | 'MES' | 'RANGO';
 type CampoOrden = 'fecha' | 'total';
@@ -34,7 +32,6 @@ type FilaPago =
   | { tipo: 'pendiente'; dato: ObligacionCobro; fechaReferencia: string; total: number; clave: string }
   | { tipo: 'pagado'; dato: PagoHistorial; fechaReferencia: string; total: number; clave: string };
 
-const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 function coincidePeriodo(dia: string, periodo: PeriodoFiltro, hoy: string, mes: string, anio: string, desde: string, hasta: string) {
   switch (periodo) {
@@ -46,79 +43,7 @@ function coincidePeriodo(dia: string, periodo: PeriodoFiltro, hoy: string, mes: 
   }
 }
 
-interface DesplegableFiltroProps {
-  nombre: string;
-  etiqueta: string;
-  activo: boolean;
-  calendario?: boolean;
-  alAbrir?: () => void;
-  children: (cerrar: () => void) => React.ReactNode;
-}
-
-function DesplegableFiltro({ nombre, etiqueta, activo, calendario = false, alAbrir, children }: DesplegableFiltroProps) {
-  const [abierto, setAbierto] = useState(false);
-  const contenedor = useRef<HTMLDivElement>(null);
-  const disparador = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
-
-  useEffect(() => {
-    if (!abierto) return;
-    function cerrarFuera(e: PointerEvent) {
-      if (e.target instanceof Node && !contenedor.current?.contains(e.target)) setAbierto(false);
-    }
-    function cerrarEscape(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setAbierto(false);
-        disparador.current?.focus();
-      }
-    }
-    document.addEventListener('pointerdown', cerrarFuera);
-    document.addEventListener('keydown', cerrarEscape);
-    return () => {
-      document.removeEventListener('pointerdown', cerrarFuera);
-      document.removeEventListener('keydown', cerrarEscape);
-    };
-  }, [abierto]);
-
-  function cerrar() {
-    setAbierto(false);
-    disparador.current?.focus();
-  }
-
-  function alternar() {
-    if (!abierto) alAbrir?.();
-    setAbierto(!abierto);
-  }
-
-  return <div ref={contenedor} className="relative min-w-0" onBlur={e => { if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setAbierto(false); }}>
-    <button ref={disparador} type="button" aria-label={nombre + ': ' + etiqueta} aria-expanded={abierto} aria-controls={abierto ? panelId : undefined} title={etiqueta} onClick={alternar} className={'flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm text-jades-ink transition hover:border-jades-primary ' + (abierto || activo ? 'border-jades-primary' : 'border-jades-line')}>
-      {calendario && <Calendar aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
-      <span className="min-w-0 flex-1 truncate">{etiqueta}</span>
-      <ChevronDown aria-hidden="true" className={'size-4 shrink-0 text-jades-muted transition-transform ' + (abierto ? 'rotate-180' : '')}/>
-    </button>
-    {abierto && <div id={panelId} role="group" aria-label={'Elegir ' + nombre.toLowerCase()} className={'absolute top-full z-40 mt-2 rounded-xl border border-jades-line bg-white p-2 shadow-lg ' + (calendario ? 'right-0 w-[min(320px,calc(100vw_-_48px))]' : 'left-0 w-full min-w-[160px]')}>
-      {children(cerrar)}
-    </div>}
-  </div>;
-}
-
-function OpcionFiltro({ etiqueta, activo, submenu = false, onClick }: { etiqueta: string; activo: boolean; submenu?: boolean; onClick: () => void }) {
-  return <button type="button" aria-pressed={activo} onClick={onClick} className={'flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ' + (activo ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>
-    {etiqueta}{activo ? <Check aria-hidden="true" className="size-4 shrink-0"/> : submenu && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-jades-muted"/>}
-  </button>;
-}
-
-function SelectorFiltro<T extends string>({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: T; opciones: readonly (readonly [T, string])[]; onCambiar: (valor: T) => void }) {
-  const etiqueta = opciones.find(([opcion]) => opcion === valor)?.[1] ?? nombre;
-  return <DesplegableFiltro nombre={nombre} etiqueta={etiqueta} activo={valor !== opciones[0]?.[0]}>
-    {cerrar => <div className="space-y-0.5">
-      {opciones.map(([opcion, texto]) => <OpcionFiltro key={opcion} etiqueta={texto} activo={valor === opcion} onClick={() => { onCambiar(opcion); cerrar(); }}/>)}
-    </div>}
-  </DesplegableFiltro>;
-}
-
-const opcionesMoneda = [['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']] as const;
+const opcionesMoneda = [['TODAS', 'Todas las monedas'], ['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']] as const;
 const opcionesEstado = [['TODOS', 'Todos los estados'], ['PENDIENTES', 'Pendientes'], ['MORA', 'En mora'], ['PAGADOS', 'Pagados']] as const;
 
 interface SelectorPeriodoProps {
@@ -145,7 +70,7 @@ function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: Select
   const [fin, setFin] = useState(hasta);
   const rangoIncorrecto = !!inicio && !!fin && inicio > fin;
   const fechaBreve = (valor: string) => valor.split('-').reverse().join('/');
-  const etiqueta = periodo === 'MES' ? meses[Number(mes) - 1] + ' de ' + anio
+  const etiqueta = periodo === 'MES' ? mesesFiltro[Number(mes) - 1] + ' de ' + anio
     : periodo === 'RANGO' ? desde && hasta ? fechaBreve(desde) + ' – ' + fechaBreve(hasta)
       : desde ? 'Desde ' + fechaBreve(desde) : hasta ? 'Hasta ' + fechaBreve(hasta) : 'Rango personalizado'
       : opcionesPeriodo.find(([valor]) => valor === periodo)?.[1] ?? 'Todas las fechas';
@@ -168,19 +93,8 @@ function SelectorPeriodo({ periodo, mes, anio, desde, hasta, onCambiar }: Select
           }}/>;
         })}
       </div>
-      {modo === 'MES' && <div className="mt-2 space-y-2 border-t border-jades-line p-2 pt-3">
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" aria-label="Año anterior" disabled={anioConsulta <= 1} onClick={() => setAnioConsulta(y => y - 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronLeft aria-hidden="true" className="size-4"/></button>
-          <span className="text-sm font-bold tabular-nums text-jades-ink">{anioConsulta}</span>
-          <button type="button" aria-label="Año siguiente" disabled={anioConsulta >= 9999} onClick={() => setAnioConsulta(y => y + 1)} className="grid size-9 place-items-center rounded-lg text-jades-muted hover:bg-jades-subtle disabled:opacity-40"><ChevronRight aria-hidden="true" className="size-4"/></button>
-        </div>
-        <div className="grid grid-cols-3 gap-1">
-          {meses.map((nombre, i) => {
-            const valor = String(i + 1).padStart(2, '0');
-            const elegido = periodo === 'MES' && Number(anio) === anioConsulta && mes === valor;
-            return <button key={nombre} type="button" aria-label={nombre + ' de ' + anioConsulta} aria-pressed={elegido} onClick={() => { onCambiar('MES', valor, String(anioConsulta).padStart(4, '0')); cerrar(); }} className={'min-h-9 rounded-lg px-2 py-2 text-sm transition ' + (elegido ? 'bg-jades-soft font-semibold text-jades-primary' : 'text-jades-ink hover:bg-jades-subtle')}>{nombre.slice(0, 3)}.</button>;
-          })}
-        </div>
+      {modo === 'MES' && <div className="mt-2 border-t border-jades-line pt-1">
+        <CalendarioMes anioConsulta={anioConsulta} onAnio={setAnioConsulta} mes={periodo === 'MES' ? mes : ''} anio={anio} onMes={(nuevoMes, nuevoAnio) => { onCambiar('MES', nuevoMes, nuevoAnio); cerrar(); }}/>
       </div>}
       {modo === 'RANGO' && <div className="mt-2 space-y-3 border-t border-jades-line p-2 pt-3">
         <label className="block space-y-1.5 text-xs font-medium text-jades-muted">Desde<input type="date" value={inicio} onChange={e => setInicio(e.target.value)} className="block h-11 w-full min-w-0 rounded-lg border border-jades-line bg-white px-3 text-sm text-jades-ink"/></label>
@@ -198,7 +112,7 @@ interface StorePagosPageProps {
   onPagoRegistrado: () => void;
 }
 
-export const StorePagosPage: React.FC<StorePagosPageProps> = ({
+export const StorePagosPage: FC<StorePagosPageProps> = ({
   idTienda,
   revision,
   onPagoRegistrado,
@@ -213,7 +127,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const [hasta, setHasta] = useState('');
   const [orden, setOrden] = useState<OrdenPago>({ campo: 'fecha', direccion: 'asc' });
   const [seleccionada, setSeleccionada] = useState<ObligacionCobro | null>(null);
-  const [moneda, setMoneda] = useState<Moneda>('PEN');
+  const [moneda, setMoneda] = useState<MonedaFiltro>('TODAS');
   const [detalle, setDetalle] = useState<CorteItemData | null>(null);
   const [confirmacion, setConfirmacion] = useState<{ operacion: PagoResponse | LiquidacionResponse; medio: string; idCliente: number; referencia: string } | null>(null);
   const [credito, setCredito] = useState<CreditoDisponibleResponse | null>(null);
@@ -228,7 +142,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   }
   const [pagina, setPagina] = useState(1);
   const todasObligaciones = cargando || error ? [] : obligacionesPendientes(cuentas);
-  const pagos = todasObligaciones.filter(pago => pago.moneda === moneda);
+  const pagos = todasObligaciones.filter(pago => moneda === 'TODAS' || pago.moneda === moneda);
   const hoy = hoyLima();
   const indicadores = [
     { titulo: 'Vence hoy', icono: Clock, tono: 'bg-jades-warning-bg text-jades-warning', filas: pagos.filter(p => p.estado === 'Pendiente' && p.fechaVencimiento === hoy), estado: 'PENDIENTES', periodo: 'HOY' },
@@ -254,8 +168,9 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
       && coincidePeriodo(fila.fechaReferencia, periodo, hoy, mes, anio, desde, hasta);
   });
   const otraMoneda: Moneda = moneda === 'PEN' ? 'USD' : 'PEN';
-  const coincidenciasOtraMoneda = termino ? coincidencias.filter(fila => fila.dato.moneda === otraMoneda).length : 0;
-  const filas = coincidencias.filter(fila => fila.dato.moneda === moneda).sort((a, b) => {
+  const coincidenciasOtraMoneda = termino && moneda !== 'TODAS' ? coincidencias.filter(fila => fila.dato.moneda === otraMoneda).length : 0;
+  const filas = coincidencias.filter(fila => moneda === 'TODAS' || fila.dato.moneda === moneda).sort((a, b) => {
+    if (orden.campo === 'total' && a.dato.moneda !== b.dato.moneda) return a.dato.moneda === 'PEN' ? -1 : 1;
     const comparacion = orden.campo === 'fecha' ? a.fechaReferencia.localeCompare(b.fechaReferencia) : a.total - b.total;
     return comparacion * (orden.direccion === 'asc' ? 1 : -1) || a.clave.localeCompare(b.clave, 'es', { numeric: true });
   });
@@ -265,7 +180,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
   const esHistorial = estadoFilter === 'PAGADOS';
   const etiquetaFecha = esHistorial || estadoFilter === 'TODOS' ? 'Fecha de pago' : 'Vencimiento';
   const etiquetaTotal = esHistorial ? 'Total pagado' : estadoFilter === 'TODOS' ? 'Importe total' : 'Total a pagar';
-  const filtrosActivos = !!searchTerm || estadoFilter !== 'TODOS' || periodo !== 'TODAS' || moneda !== 'PEN';
+  const filtrosActivos = !!searchTerm || estadoFilter !== 'TODOS' || periodo !== 'TODAS' || moneda !== 'TODAS';
 
   function cambiarOrden(campo: CampoOrden) {
     setOrden(anterior => ({ campo, direccion: anterior.campo === campo ? (anterior.direccion === 'asc' ? 'desc' : 'asc') : (campo === 'total' ? 'desc' : 'asc') }));
@@ -274,7 +189,7 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
 
   function limpiarFiltros() {
     setSearchTerm('');
-    setMoneda('PEN');
+    setMoneda('TODAS');
     setEstadoFilter('TODOS');
     setPeriodo('TODAS');
     setMes(hoy.slice(5, 7));
@@ -312,7 +227,9 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
             <span className={"grid size-11 shrink-0 place-items-center rounded-xl " + tono}><Icono aria-hidden="true" className="size-5"/></span>
             <div className="min-w-0">
               <p className="text-sm text-jades-muted">{titulo}</p>
-              <p className="break-words text-2xl font-bold tabular-nums text-jades-ink">{dinero(filas.reduce((suma, fila) => suma + fila.importePendiente, 0), moneda)}</p>
+              <div className="mt-1 space-y-1">
+                {(moneda === 'TODAS' ? (['PEN', 'USD'] as const) : [moneda]).map(divisa => <p key={divisa} className="break-words text-2xl font-bold leading-tight tabular-nums text-jades-ink">{dinero(filas.filter(fila => fila.moneda === divisa).reduce((suma, fila) => suma + fila.importePendiente, 0), divisa)}</p>)}
+              </div>
               <p className="mt-1 text-xs text-jades-muted">{filas.length} {filas.length === 1 ? 'obligación' : 'obligaciones'}</p>
             </div>
           </button>
@@ -320,12 +237,12 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
       </div>}
 
       <div className="rounded-[13px] border border-jades-line bg-white">
-        <div className="grid items-center gap-3 border-b border-jades-line p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(180px,1fr)_minmax(145px,0.55fr)_minmax(180px,0.7fr)_minmax(245px,0.85fr)_auto]">
+        <div className="grid items-center gap-3 border-b border-jades-line p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(180px,1fr)_minmax(190px,0.65fr)_minmax(180px,0.7fr)_minmax(245px,0.85fr)_auto]">
           <div className="relative min-w-0">
             <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/>
             <input id="pagos-busqueda" type="text" aria-label="Buscar cliente u obligación" placeholder="Buscar cliente u obligación" value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setPagina(1); }} className="h-11 w-full rounded-lg border border-jades-line bg-white py-2 pl-10 pr-4 text-sm text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"/>
           </div>
-          <SelectorFiltro<Moneda> nombre="Moneda" valor={moneda} opciones={opcionesMoneda} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/>
+          <SelectorFiltro<MonedaFiltro> nombre="Moneda" valor={moneda} opciones={opcionesMoneda} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/>
           <SelectorFiltro<EstadoFiltro> nombre="Estado" valor={estadoFilter} opciones={opcionesEstado} onCambiar={valor => { setEstadoFilter(valor); setPagina(1); }}/>
           <SelectorPeriodo periodo={periodo} mes={mes} anio={anio} desde={desde} hasta={hasta} onCambiar={(valor, nuevoMes, nuevoAnio, nuevoDesde, nuevoHasta) => {
             setPeriodo(valor);
@@ -365,7 +282,6 @@ export const StorePagosPage: React.FC<StorePagosPageProps> = ({
                   <td className="px-6 py-4"><p className="break-words font-bold text-jades-ink">{item.cliente}</p><p className="mt-0.5 text-[11px] text-jades-muted">{item.obligacion}</p></td>
                   <td className="px-4 py-4 text-jades-muted">
                     {fecha(fila.fechaReferencia)}
-                    {fila.tipo === 'pagado' && fila.dato.fechaPagoEfectivo.includes('T') && <span className="mt-0.5 block text-[11px]">{fila.dato.fechaPagoEfectivo.split('T')[1]?.slice(0, 5)} h</span>}
                   </td>
                   <td className="break-words px-4 py-4 font-medium tabular-nums">{dinero(item.capital, item.moneda)}</td>
                   <td className="break-words px-4 py-4 font-medium tabular-nums">{dinero(item.interesCompensatorio, item.moneda)}</td>

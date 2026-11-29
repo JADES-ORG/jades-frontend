@@ -1,3 +1,4 @@
+import { SelectorFiltro } from '../components/shared/SelectorFiltro';
 import type { TiendaClienteResponse } from "../types/finanzas";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -88,12 +89,8 @@ export function ClientPortalLayout({
           </div>
         </div>
         <div className="my-3 grid gap-1 text-xs font-semibold text-white">
-          <label htmlFor="establecimiento-cliente">Establecimiento</label>
-          <select id="establecimiento-cliente" className="min-h-11 w-full rounded-lg border border-white/20 bg-jades-navy-soft px-2 text-sm text-white" value={idTienda} onChange={e => onSelectTienda(Number(e.target.value))}>
-            {tiendas.map(tienda => <option key={tienda.idTienda} value={tienda.idTienda}>
-              {tienda.nombreTienda}{tienda.cuotasPendientes > 0 ? ` · ${tienda.cuotasPendientes} pendientes` : ''}{tienda.estadoTienda === 'INACTIVO' ? ' · Inactiva' : ''}
-            </option>)}
-          </select>
+          <span>Establecimiento</span>
+          <SelectorFiltro nombre="Establecimiento" valor={String(idTienda)} opciones={tiendas.map(tienda => [String(tienda.idTienda), tienda.nombreTienda + (tienda.cuotasPendientes > 0 ? ` · ${tienda.cuotasPendientes} pendientes` : '') + (tienda.estadoTienda === 'INACTIVO' ? ' · Inactiva' : '')] as const)} onCambiar={valor => onSelectTienda(Number(valor))}/>
         </div>
         <p className="client-menu-label">MENÚ PRINCIPAL</p>
         <nav aria-label="Menú del cliente">

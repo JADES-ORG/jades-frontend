@@ -1,3 +1,4 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { useState } from 'react';
 import './store-dashboard.css';
 import { AyudaCampo } from '../../components/shared/AyudaCampo';
@@ -97,9 +98,7 @@ export function StoreDashboardPage({ idTienda, nombreUsuario, revision, soloCons
         <section className="store-dashboard-panel store-dashboard-chart">
           <header className="store-dashboard-panel-header">
             <div><h3>Cobros de los últimos 6 meses</h3><p>Pagos recibidos vs. pagos esperados</p></div>
-            <select aria-label="Moneda de cobros" value={monedaGrafico} onChange={e => setMonedaGrafico(e.target.value as Moneda)} className="store-dashboard-currency">
-              <option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
-            </select>
+            <div className="w-40 shrink-0"><SelectorFiltro<Moneda> nombre="Moneda de cobros" valor={monedaGrafico} opciones={[["PEN", "Soles (PEN)"], ["USD", "Dólares (USD)"]]} onCambiar={setMonedaGrafico}/></div>
           </header>
           <div className="store-dashboard-plot">
             <div className="store-dashboard-axis" aria-hidden="true">

@@ -1,7 +1,8 @@
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import { Paginacion } from '../../components/shared/Paginacion';
 import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
 import React, { useState } from 'react';
-import { Search, ChevronDown, Plus } from 'lucide-react';
+import { Search, Plus } from 'lucide-react';
 import type { TiendaDetalleResponse } from '../../types/tiendas';
 
 interface TiendasListPageProps {
@@ -105,17 +106,7 @@ export const TiendasListPage: React.FC<TiendasListPageProps> = ({
         </div>
 
         <div className="relative sm:w-48">
-          <select
-            value={estadoFilter}
-            aria-label="Estado de la tienda"
-            onChange={(e) => { setEstadoFilter(e.target.value as 'TODOS' | 'Activo' | 'Inactivo'); setPaginacion({ busqueda, pagina: 1 }); }}
-            className="w-full appearance-none px-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-slate-700 font-medium focus:outline-none focus:border-jades-primary pr-8 cursor-pointer"
-          >
-            <option value="TODOS">Todos los estados</option>
-            <option value="Activo">Activos</option>
-            <option value="Inactivo">Inactivos</option>
-          </select>
-          <ChevronDown className="w-4 h-4 text-jades-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <SelectorFiltro<'TODOS' | 'Activo' | 'Inactivo'> nombre="Estado de la tienda" valor={estadoFilter} opciones={[["TODOS", "Todos los estados"], ["Activo", "Activos"], ["Inactivo", "Inactivos"]]} onCambiar={valor => { setEstadoFilter(valor); setPaginacion({ busqueda, pagina: 1 }); }}/>
         </div>
       </div>
 

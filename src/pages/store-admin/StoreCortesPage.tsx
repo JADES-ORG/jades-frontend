@@ -1,3 +1,4 @@
+import { SelectorFiltro, SelectorMes } from '../../components/shared/SelectorFiltro';
 import { identificarObligacion } from '../../features/cobranzas/cuentas';
 import { Paginacion } from '../../components/shared/Paginacion';
 import { useEffect, useState } from 'react';
@@ -147,7 +148,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><h2 className="text-xl font-bold text-jades-ink">Cortes y cobranzas</h2><p className="text-sm text-jades-muted">Compras y obligaciones por ciclo.</p></div>
       <div className="flex flex-wrap gap-3">
-        <label className="grid gap-1 text-xs font-semibold">Mes del corte<input className={control} type="month" value={ciclo} onChange={e => { setCiclo(e.target.value); setPagina(1); }} /></label>
+        <div className="grid min-w-[190px] gap-1 text-xs font-semibold"><span>Mes del corte</span><SelectorMes nombre="Mes del corte" valor={ciclo} onCambiar={valor => { setCiclo(valor); setPagina(1); }}/></div>
         <label className="grid gap-1 text-xs font-semibold">Fecha de evaluación<input className={control} type="date" value={dia} max={hoy} onChange={e => { setDia(e.target.value); setPagina(1); }} /></label>
       </div>
     </header>
@@ -167,16 +168,9 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
       <div className="overflow-hidden rounded-xl border border-jades-line bg-white">
         <div className="flex flex-wrap gap-3 border-b border-jades-line p-4">
           <input aria-label="Buscar cliente u obligación" placeholder="Buscar cliente u obligación" className={control} value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }} />
-          <select aria-label="Contenido del corte" className={control} value={vista} onChange={e => { setVista(e.target.value as typeof vista); setPagina(1); }}>
-            <option value="obligaciones">Obligaciones y pagos</option><option value="compras">Compras por cliente</option>
-          </select>
-          <select aria-label="Moneda" className={control} value={moneda} onChange={e => { setMoneda(e.target.value); setPagina(1); }}>
-            <option value="">Todas las monedas</option><option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option>
-          </select>
-          {vista === 'obligaciones' && <select aria-label="Estado" className={control} value={estado} onChange={e => { setEstado(e.target.value); setPagina(1); }}>
-            <option value="">Todos los estados</option>
-            {['Pendiente', 'Por vencer', 'En mora', 'Pagado'].map(valor => <option key={valor}>{valor}</option>)}
-          </select>}
+          <div className="w-full sm:w-56"><SelectorFiltro<typeof vista> nombre="Contenido del corte" valor={vista} opciones={[["obligaciones", "Obligaciones y pagos"], ["compras", "Compras por cliente"]]} onCambiar={valor => { setVista(valor); setPagina(1); }}/></div>
+          <div className="w-full sm:w-48"><SelectorFiltro nombre="Moneda" valor={moneda} opciones={[["", "Todas las monedas"], ["PEN", "Soles (PEN)"], ["USD", "Dólares (USD)"]]} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/></div>
+          {vista === 'obligaciones' && <div className="w-full sm:w-48"><SelectorFiltro nombre="Estado" valor={estado} opciones={[["", "Todos los estados"], ["Pendiente", "Pendiente"], ["Por vencer", "Por vencer"], ["En mora", "En mora"], ["Pagado", "Pagado"]]} onCambiar={valor => { setEstado(valor); setPagina(1); }}/></div>}
           <button type="button" className={control + ' ml-auto inline-flex items-center gap-2 font-semibold disabled:opacity-50'} disabled={!filas.length && !cortes.some(corte => corte.compras.length)} onClick={() => descargarInforme(ciclo, cortes, filas)}>
             <Download aria-hidden="true" className="size-4" /> Descargar informe CSV
           </button>
