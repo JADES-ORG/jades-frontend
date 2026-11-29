@@ -15,6 +15,7 @@ export interface HojaExcel {
   nota?: string;
   monedasColumnas?: string[];
   columnaMoneda?: number;
+  monedaFija?: string;
   filasDestacadas?: number[];
   filasSeccion?: number[];
   filasAlerta?: number[];
@@ -85,7 +86,7 @@ function hojaXml(hoja: HojaExcel) {
       }
       if (typeof v === 'string') altura = Math.max(altura, Math.min(180, Math.ceil(v.length / Math.max(8, (hoja.anchos[i] ?? 18) - 2)) * 16 + 5));
       const importe = typeof v === 'number' && (hoja.importes?.includes(i) || hoja.filasImportes?.includes(j));
-      const moneda = hoja.monedasColumnas?.[i - 1] ?? (hoja.columnaMoneda != null && hoja.columnaMoneda >= 0 ? fila[hoja.columnaMoneda] : undefined);
+      const moneda = hoja.monedasColumnas?.[i - 1] ?? hoja.monedaFija ?? (hoja.columnaMoneda != null && hoja.columnaMoneda >= 0 ? fila[hoja.columnaMoneda] : undefined);
       return celda(v, ref, estilo(tono, importe ? moneda === 'PEN' ? 4 : moneda === 'USD' ? 5 : 1 : 0));
     }).join('');
     return '<row r="' + n + '" ht="' + altura + '" customHeight="1">' + celdas + '</row>';

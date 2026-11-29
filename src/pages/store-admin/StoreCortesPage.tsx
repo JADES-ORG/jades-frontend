@@ -123,53 +123,94 @@ function productosTexto(detalles: VentaResponse['detalles']) {
 
 function descargarInforme(ciclo: string, dia: string, cortes: CorteResponse[], filas: CorteItemData[], moneda: string, individual = false) {
   const monedas = moneda ? [moneda] : ['PEN', 'USD'];
-  const compras = [...cortes].sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).flatMap(corte => comprasOrdenadas(corte).map(compra => ({ corte, compra })));
-  const nombrePeriodo = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ciclo + '-01T12:00:00Z'));
-  const contexto = [
-    cortes[0]?.nombreTienda ?? 'JADES',
-    ...(individual && cortes[0] ? [cortes[0].nombreCliente + ' · DNI ' + cortes[0].documentoCliente] : []),
-    'Periodo: ' + nombrePeriodo + ' · Actualizado al ' + fecha(dia) + ' · ' + (moneda === 'PEN' ? 'Soles (PEN)' : moneda === 'USD' ? 'Dólares (USD)' : 'Soles y dólares'),
-  ];
-  const resumen: HojaExcel = {
-    nombre: 'Resumen', encabezados: ['Indicador', ...monedas], anchos: [46, ...monedas.map(() => 26)], filtro: false, filasImportes: [0, 1, 2, 5, 6, 7, 8, 10, 11, 12, 13], monedasColumnas: monedas,
-    filasDestacadas: [0, 8, 13], filasSeccion: [4, 9], filasAlerta: [2],
-    filas: [
-      ['Total por cobrar', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
-      ['Total cobrado', ...monedas.map(m => montoResumen(cortes, m, 'totalPagadoListado'))],
-      ['Total vencido', ...monedas.map(m => totalVencido(cortes, m))],
-      ['Clientes con deuda (únicos)', clientesConDeuda(cortes)],
-      ['Composición del saldo pendiente'],
-      ['Capital pendiente', ...monedas.map(m => montoResumen(cortes, m, 'totalCapitalExigible'))],
-      ['Interés por financiamiento', ...monedas.map(m => montoResumen(cortes, m, 'totalInteresesPeriodo'))],
-      ['Interés por mora', ...monedas.map(m => montoResumen(cortes, m, 'totalMoraAcumulada'))],
-      ['Total por cobrar', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
-      ['Origen del saldo pendiente'],
-      ['Pendiente del ciclo', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && f.fechaCorte?.slice(0, 7) === ciclo)))],
-      ['Deuda de ciclos anteriores', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && !!f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo)))],
-      ['Otras obligaciones sin clasificar', ...monedas.map(m => sumarImportes(filas.filter(f => f.moneda === m && f.estado !== 'Pagado' && (!f.fechaCorte || f.fechaCorte.slice(0, 7) > ciclo))))],
-      ['Total pendiente de cobro', ...monedas.map(m => montoResumen(cortes, m, 'totalExigible'))],
-    ],
-    nota: 'Saldos evaluados a la fecha de actualización; no son una copia histórica congelada. Los clientes con deuda se cuentan una sola vez en el conjunto de monedas seleccionado.',
-  };
+  const cliente = individual ? cortes[0] : undefined;
+  if (individual && !cliente) return;
   const orden = (a: CorteItemData, b: CorteItemData) => a.cliente.localeCompare(b.cliente, 'es-PE') || (a.fechaCompra ?? '').localeCompare(b.fechaCompra ?? '') || a.fechaPago.localeCompare(b.fechaPago);
   const pendientes = filas.filter(f => f.estado !== 'Pagado').sort(orden);
   const pagadas = filas.filter(f => f.estado === 'Pagado').sort(orden);
-  const hojas: HojaExcel[] = [
-    resumen,
-    { nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Periodo', 'Fecha de corte', 'Estado del corte consultado', 'Ventas del ciclo', 'Capital por cobrar', 'Interés por cobrar', 'Mora', 'Total por cobrar', 'Total cobrado', 'Total vencido', 'Pendiente del ciclo', 'Deuda anterior', 'Otras obligaciones'], anchos: [30, 15, 12, 14, 20, 27, 20, 20, 20, 16, 20, 20, 20, 20, 20, 20], importes: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-      filas: cortes.filter(tieneMovimientos).sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).map(c => [c.nombreCliente, c.documentoCliente, c.moneda, c.ciclo, etiquetaCorte(c), estadoCorte(c, ahoraLima()), c.resumen.totalComprasCiclo, c.resumen.totalCapitalExigible, c.resumen.totalInteresesPeriodo, c.resumen.totalMoraAcumulada, c.resumen.totalExigible, c.resumen.totalPagadoListado, totalVencido([c], c.moneda), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && f.fechaCorte?.slice(0, 7) === ciclo)), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && !!f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo)), sumarImportes(filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado' && (!f.fechaCorte || f.fechaCorte.slice(0, 7) > ciclo)))]) },
-    { nombre: 'Ventas del ciclo', encabezados: ['Cliente', 'Referencia', 'Modalidad', 'Cuotas', 'Moneda', 'Fecha de compra', 'Corte asignado', 'Primer pago pactado', 'Monto de compra', 'Interés estimado', 'Productos y servicios'], anchos: [28, 20, 18, 10, 12, 22, 22, 20, 18, 20, 60], importes: [8, 9], fechaHora: [5, 6], fechas: [7],
-      filas: compras.map(({ corte, compra }) => [corte.nombreCliente, compra.codigoCredito ?? 'Venta #' + compra.idVenta, compra.modalidadPago === 'UNICO' ? 'Pago único' : 'En cuotas', compra.numeroCuotas, corte.moneda, compra.horaVenta ? compra.fechaVenta + 'T' + compra.horaVenta : compra.fechaVenta, compra.fechaCorteAsignada, compra.fechaPagoAsignada, compra.totalVenta, compra.interesEstimado, productosTexto(compra.detalles)]) },
-    { nombre: 'Por cobrar', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Días de atraso', 'Capital', 'Interés', 'Mora', 'Total por cobrar', 'Estado', 'Productos y servicios'], anchos: [28, 30, 12, 18, 22, 18, 16, 16, 16, 16, 20, 18, 60], importes: [7, 8, 9, 10], fechas: [3, 5], fechaHora: [4],
-      filas: pendientes.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, f.estado, productosTexto(f.detalles)]) },
-    { nombre: 'Pagos registrados', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Pago realizado', 'Medio de pago', 'Días de atraso', 'Capital pagado', 'Interés pagado', 'Mora pagada', 'Total pagado', 'Estado', 'Productos y servicios'], anchos: [28, 30, 12, 18, 22, 18, 22, 20, 16, 18, 18, 18, 18, 16, 60], importes: [9, 10, 11, 12], fechas: [3, 5], fechaHora: [4, 6],
-      filas: pagadas.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.fechaPagoEfectivo, f.medioPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, f.estado, productosTexto(f.detalles)]) },
+  const origen = (f: CorteItemData) => f.fechaCorte?.slice(0, 7) === ciclo ? 'Ciclo seleccionado' : f.fechaCorte && f.fechaCorte.slice(0, 7) < ciclo ? 'Ciclos anteriores' : 'Sin clasificar';
+  const porOrigen = (datos: CorteItemData[], tipo: string) => sumarImportes(datos.filter(f => origen(f) === tipo));
+  const compras = [...cortes].sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).flatMap(corte => comprasOrdenadas(corte).map(compra => ({ corte, compra })));
+  const periodo = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ciclo + '-01T12:00:00Z'));
+  const nombrePeriodo = periodo.charAt(0).toUpperCase() + periodo.slice(1);
+  const contexto = [
+    cortes[0]?.nombreTienda ?? 'JADES',
+    ...(cliente ? [cliente.nombreCliente + ' · DNI ' + cliente.documentoCliente] : []),
+    'Periodo: ' + nombrePeriodo + ' · Actualizado al ' + fecha(dia),
+    'Moneda: ' + (moneda === 'PEN' ? 'Soles (PEN)' : moneda === 'USD' ? 'Dólares (USD)' : 'Soles y dólares'),
   ];
-  descargarExcel('JADES-corte-' + ciclo + (individual ? '-cliente-' + cortes[0]?.idCliente : '') + (moneda ? '-' + moneda : '') + '-al-' + dia, hojas.map(h => ({
+  const resumen: HojaExcel = {
+    nombre: 'Resumen', encabezados: ['Indicador', ...monedas], anchos: [46, ...monedas.map(() => 25)], filtro: false, filasImportes: [], monedasColumnas: monedas,
+    filasDestacadas: [], filasSeccion: [], filasAlerta: [], filas: [],
+    nota: 'Los saldos se evalúan a la fecha de actualización e incluyen las obligaciones pendientes del ciclo y de periodos anteriores.',
+  };
+  function filaResumen(etiqueta: string, valores: (string | number)[], importe = false, tono?: 'destacado' | 'seccion' | 'alerta') {
+    const i = resumen.filas.length;
+    resumen.filas.push([etiqueta, ...valores]);
+    if (importe) resumen.filasImportes?.push(i);
+    if (tono === 'destacado') resumen.filasDestacadas?.push(i);
+    if (tono === 'seccion') resumen.filasSeccion?.push(i);
+    if (tono === 'alerta') resumen.filasAlerta?.push(i);
+  }
+  const totales = (campo: keyof CorteResponse['resumen']) => monedas.map(m => montoResumen(cortes, m, campo));
+  const pendientesMoneda = (m: string) => pendientes.filter(f => f.moneda === m);
+  if (cliente) {
+    const fechas = fechasCorte(cliente);
+    filaResumen('Fecha de corte', [fechas.length === 1 ? fechaConHora(fechas[0]) : etiquetaCorte(cliente)]);
+    if (fechas.length > 1) fechas.forEach((f, i) => filaResumen('Corte ' + (i + 1), [fechaConHora(f)]));
+    filaResumen('Estado del corte', [estadoCorte(cliente, ahoraLima())]);
+    filaResumen('Fecha de pago pactada', [cliente.fechaLimitePago ? fecha(cliente.fechaLimitePago) : 'Consultar obligaciones']);
+    filaResumen('Situación de cobranza', [], false, 'seccion');
+  }
+  filaResumen('Total por cobrar', totales('totalExigible'), true, 'destacado');
+  filaResumen('Total cobrado', totales('totalPagadoListado'), true);
+  filaResumen('Total vencido', monedas.map(m => totalVencido(cortes, m)), true, 'alerta');
+  if (!cliente) {
+    filaResumen('Clientes con deuda', monedas.map(m => clientesConDeuda(cortes.filter(c => c.moneda === m))));
+    if (monedas.length > 1) resumen.nota += ' Total de clientes distintos con deuda: ' + clientesConDeuda(cortes) + '.';
+  }
+  filaResumen('Obligaciones pendientes', monedas.map(m => pendientesMoneda(m).length));
+  filaResumen('Composición del saldo pendiente', [], false, 'seccion');
+  filaResumen('Capital pendiente', totales('totalCapitalExigible'), true);
+  filaResumen('Interés por financiamiento', totales('totalInteresesPeriodo'), true);
+  filaResumen('Interés por mora', totales('totalMoraAcumulada'), true);
+  filaResumen('Origen del saldo pendiente', [], false, 'seccion');
+  filaResumen('Pendiente del ciclo', monedas.map(m => porOrigen(pendientesMoneda(m), 'Ciclo seleccionado')), true);
+  filaResumen('Deuda de ciclos anteriores', monedas.map(m => porOrigen(pendientesMoneda(m), 'Ciclos anteriores')), true);
+  if (pendientes.some(f => origen(f) === 'Sin clasificar')) filaResumen('Otras obligaciones sin clasificar', monedas.map(m => porOrigen(pendientesMoneda(m), 'Sin clasificar')), true);
+  filaResumen('Ventas del ciclo', [], false, 'seccion');
+  filaResumen('Monto de ventas del ciclo', totales('totalComprasCiclo'), true);
+  filaResumen('Cantidad de ventas', monedas.map(m => compras.filter(c => c.corte.moneda === m).length));
+  const hojas: HojaExcel[] = [resumen];
+  if (!cliente) {
+    hojas.push({
+      nombre: 'Por cliente', encabezados: ['Cliente', 'DNI', 'Moneda', 'Corte del periodo', 'Estado del corte', 'Pendiente del ciclo', 'Deuda anterior', 'Otras obligaciones', 'Total por cobrar', 'Total cobrado', 'Total vencido'],
+      anchos: [27, 13, 11, 19, 17, 18, 17, 17, 18, 17, 17], importes: [5, 6, 7, 8, 9, 10],
+      filas: cortes.filter(tieneMovimientos).sort((a,b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE')).map(c => {
+        const deuda = filasDelCorte([c], dia, []).filter(f => f.estado !== 'Pagado');
+        return [c.nombreCliente, c.documentoCliente, c.moneda, etiquetaCorte(c), estadoCorte(c, ahoraLima()), porOrigen(deuda, 'Ciclo seleccionado'), porOrigen(deuda, 'Ciclos anteriores'), porOrigen(deuda, 'Sin clasificar'), c.resumen.totalExigible, c.resumen.totalPagadoListado, totalVencido([c], c.moneda)];
+      }),
+    });
+  }
+  const detalle: HojaExcel[] = [
+    { nombre: 'Ventas del ciclo', encabezados: ['Cliente', 'Referencia', 'Modalidad', 'Cuotas', 'Moneda', 'Fecha de venta', 'Corte asignado', 'Primer pago pactado', 'Monto de venta', 'Interés estimado', 'Productos y servicios'], anchos: [27, 18, 16, 9, 11, 19, 19, 18, 17, 17, 38], importes: [8, 9], fechaHora: [5, 6], fechas: [7],
+      filas: compras.map(({ corte, compra }) => [corte.nombreCliente, compra.codigoCredito ?? 'Venta #' + compra.idVenta, compra.modalidadPago === 'UNICO' ? 'Pago único' : 'En cuotas', compra.numeroCuotas, corte.moneda, compra.horaVenta ? compra.fechaVenta + 'T' + compra.horaVenta : compra.fechaVenta, compra.fechaCorteAsignada, compra.fechaPagoAsignada, compra.totalVenta, compra.interesEstimado, productosTexto(compra.detalles)]) },
+    { nombre: 'Por cobrar', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Origen de la deuda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Días de atraso', 'Capital', 'Interés', 'Mora', 'Total por cobrar', 'Estado', 'Productos y servicios'], anchos: [27, 27, 11, 20, 16, 19, 16, 13, 15, 15, 15, 18, 15, 38], importes: [8, 9, 10, 11], fechas: [4, 6], fechaHora: [5],
+      filas: pendientes.map(f => [f.cliente, f.obligacion, f.moneda, origen(f), f.fechaCompra, f.fechaCorte, f.fechaPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, f.estado, productosTexto(f.detalles)]) },
+    { nombre: 'Pagos registrados', encabezados: ['Cliente', 'Obligación', 'Moneda', 'Fecha de compra', 'Fecha de corte', 'Pago pactado', 'Pago realizado', 'Medio de pago', 'Días de atraso', 'Capital pagado', 'Interés pagado', 'Mora pagada', 'Total pagado', 'Productos y servicios'], anchos: [27, 27, 11, 16, 19, 16, 19, 17, 13, 16, 16, 16, 17, 38], importes: [9, 10, 11, 12], fechas: [3, 5], fechaHora: [4, 6],
+      filas: pagadas.map(f => [f.cliente, f.obligacion, f.moneda, f.fechaCompra, f.fechaCorte, f.fechaPago, f.fechaPagoEfectivo, f.medioPago, f.diasAtraso, f.capital, f.interesCompensatorio, f.mora, f.totalPagar, productosTexto(f.detalles)]) },
+  ];
+  function seleccionarColumnas(h: HojaExcel, indices: number[]): HojaExcel {
+    const ajustar = (columnas?: number[]) => columnas?.filter(i => indices.includes(i)).map(i => indices.indexOf(i));
+    return { ...h, encabezados: indices.map(i => h.encabezados[i]), anchos: indices.map(i => h.anchos[i]), filas: h.filas.map(f => indices.map(i => f[i])), importes: ajustar(h.importes), fechas: ajustar(h.fechas), fechaHora: ajustar(h.fechaHora) };
+  }
+  hojas.push(...detalle.map(h => cliente ? seleccionarColumnas(h, h.encabezados.map((_, i) => i).filter(i => !['Cliente', 'Moneda'].includes(h.encabezados[i]))) : h));
+  descargarExcel('JADES-corte-' + ciclo + (cliente ? '-cliente-' + cliente.idCliente : '') + (moneda ? '-' + moneda : '') + '-al-' + dia, hojas.map(h => ({
     ...h,
-    titulo: 'JADES · ' + (h.nombre === 'Resumen' ? 'Reporte mensual de cobranza' : h.nombre),
+    titulo: 'JADES · ' + (h.nombre === 'Resumen' ? cliente ? 'Reporte individual de cobranza' : 'Reporte general de cobranza' : h.nombre),
     contexto,
     columnaMoneda: h.encabezados.indexOf('Moneda'),
+    monedaFija: cliente?.moneda,
   })));
 }
 
