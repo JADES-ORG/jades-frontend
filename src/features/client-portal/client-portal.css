@@ -937,7 +937,10 @@
 @media(max-width:760px) { .client-overview-grid { grid-template-columns:1fr; } .client-debt-card { grid-column:auto; } .client-refresh-button span { display:none; } .client-refresh-button { padding:9px; } .client-breadcrumb { font-size:12px; } .client-payment-detail dl { grid-template-columns:1fr 1fr; } .client-compact-table { min-width:720px; } .client-between { flex-wrap:wrap; } .client-recent-row { padding:12px; } }
 
 .client-store-label { font-size: 12px; font-weight: 600; color: var(--color-jades-on-navy); }
-.client-store-filter button { min-height: 44px; border-radius: 9px; font-weight: 600; }
+.client-store-filter button { min-height: 44px; border-radius: 9px; font-weight: 600; background: var(--color-jades-navy-soft); color: #fff; border-color: #ffffff12; }
+.client-store-filter button svg { color: var(--color-jades-on-navy); }
+.client-store-filter button:hover, .client-store-filter button[aria-expanded="true"] { border-color: #ffffff40; background: var(--color-jades-navy-soft); }
+.client-store-filter button:focus-visible { outline-color: var(--color-jades-on-navy); }
 .client-store-picker small { line-height: 1.45; }
 .client-condition-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .client-condition-group { min-width: 0; border: 1px solid var(--client-line); border-radius: 10px; padding: 16px; background: #fff; }
