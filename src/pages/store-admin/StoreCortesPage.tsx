@@ -64,8 +64,6 @@ function comprasOrdenadas(corte: CorteResponse) {
   return [...corte.compras].sort((a, b) => (a.fechaVenta + a.horaVenta).localeCompare(b.fechaVenta + b.horaVenta) || a.idVenta - b.idVenta);
 }
 
-type VistaCorte = 'todos' | 'porCobrar' | 'mora' | 'pagados' | 'compras';
-
 type CompraDelCorte = { corte: CorteResponse; compra: CorteResponse['compras'][number] };
 
 const indicadores = [
@@ -75,24 +73,8 @@ const indicadores = [
   { titulo: 'Total por cobrar', campo: 'totalExigible' },
 ] as const;
 
-const opcionesVista = [
-  ['todos', 'Todos los clientes'],
-  ['porCobrar', 'Con deuda'],
-  ['mora', 'En mora'],
-  ['pagados', 'Con pagos registrados'],
-  ['compras', 'Con ventas del ciclo'],
-] as const;
-
 function tieneMovimientos(corte: CorteResponse) {
   return corte.compras.length > 0 || corte.obligaciones.length > 0 || corte.pagosRegistrados.length > 0;
-}
-
-function coincideVista(corte: CorteResponse, vista: VistaCorte) {
-  if (vista === 'porCobrar') return corte.obligaciones.some(o => o.totalPagar > 0);
-  if (vista === 'mora') return corte.obligaciones.some(o => o.enMora);
-  if (vista === 'pagados') return corte.pagosRegistrados.length > 0;
-  if (vista === 'compras') return corte.compras.length > 0;
-  return tieneMovimientos(corte);
 }
 
 function ahoraLima() {
@@ -353,7 +335,6 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const [compraSeleccionada, setCompraSeleccionada] = useState<CompraDelCorte | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [moneda, setMoneda] = useState('');
-  const [vista, setVista] = useState<VistaCorte>('todos');
   const [pagina, setPagina] = useState(1);
   const clave = `${idTienda}|${ciclo}|${dia}|${intento}`;
   const resultado = consulta?.clave === clave ? consulta : null;
@@ -402,7 +383,7 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
   const cortes = (resultado?.datos ?? []).filter(corte => !moneda || corte.moneda === moneda);
   const filas = filasDelCorte(cortes, dia, resultado?.ventas ?? []);
   const termino = normalizar(busqueda.trim());
-  const filtradas = cortes.filter(corte => coincideVista(corte, vista) && normalizar(corte.nombreCliente + ' ' + corte.documentoCliente).includes(termino))
+  const filtradas = cortes.filter(corte => tieneMovimientos(corte) && normalizar(corte.nombreCliente + ' ' + corte.documentoCliente).includes(termino))
     .sort((a, b) => a.nombreCliente.localeCompare(b.nombreCliente, 'es-PE') || a.idCliente - b.idCliente);
   const total = filtradas.length;
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(total / 10)));
@@ -442,10 +423,10 @@ export function StoreCortesPage({ idTienda }: { idTienda: number }) {
           <div><h3 className="text-base font-bold text-jades-ink">Resumen de cobranza por cliente</h3><p className="mt-1 text-xs text-jades-muted">Incluye las obligaciones del ciclo, pendientes anteriores y pagos del listado.</p></div>
           <button type="button" title="Exportar el corte completo del mes y moneda seleccionados" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-jades-primary px-4 text-sm font-semibold text-white transition hover:bg-jades-hover disabled:opacity-50" disabled={!filas.length && !cortes.some(c => c.compras.length)} onClick={() => descargarInforme(ciclo, dia, cortes, filas, moneda)}><Download aria-hidden="true" className="size-4"/> Exportar a Excel</button>
         </div>
-        <div className="grid items-center gap-3 border-y border-jades-line px-5 py-4 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.5fr)_minmax(210px,1fr)_minmax(190px,0.85fr)]">
-          <div className="relative min-w-0 sm:col-span-2 lg:col-span-1"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar por nombre o DNI" placeholder="Buscar cliente u obligación" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
-          <SelectorFiltro<VistaCorte> nombre="Clientes del corte" valor={vista} opciones={opcionesVista} onCambiar={valor => { setVista(valor); setPagina(1); }}/>
-          <SelectorFiltro nombre="Moneda" valor={moneda} opciones={[[ '', 'Todas las monedas'], ['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']]} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-jades-line px-5 py-4">
+          <div className="relative w-full min-w-0 sm:max-w-[360px]"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-jades-muted"/><input aria-label="Buscar por nombre o DNI" placeholder="Buscar cliente u obligación" className="h-11 w-full rounded-lg border border-jades-line bg-white pl-9 pr-3 text-sm text-jades-ink placeholder:text-jades-muted focus:border-jades-primary focus:outline-none" value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(1); }}/></div>
+
+          <div className="w-full sm:w-[220px]">          <SelectorFiltro nombre="Moneda" valor={moneda} opciones={[[ '', 'Todas las monedas'], ['PEN', 'Soles (PEN)'], ['USD', 'Dólares (USD)']]} onCambiar={valor => { setMoneda(valor); setPagina(1); }}/></div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] table-fixed text-left text-[13px]">
