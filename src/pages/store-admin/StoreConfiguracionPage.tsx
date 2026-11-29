@@ -102,7 +102,7 @@ export const StoreConfiguracionPage: React.FC<StoreConfiguracionPageProps> = ({ 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 border-t border-jades-line pt-4">
             {[
               ['Documento del negocio', detalle.documentoTienda], ['Razón social', detalle.razonSocial],
-              ['Dirección', detalle.direccion], ['Correo de acceso del administrador', correoUsuario],
+              ['Dirección', detalle.direccion], ['Correo de acceso del administrador del negocio', correoUsuario],
               ['Estado', detalle.estadoTienda === 'ACTIVO' ? 'Activo' : 'Inactivo'],
             ].map(([label, value]) => <label key={label} className="block text-xs font-semibold text-slate-700">{label}
               <input readOnly value={value} className="mt-1 w-full px-3.5 py-2.5 bg-jades-subtle border border-jades-line rounded-xl text-xs" />

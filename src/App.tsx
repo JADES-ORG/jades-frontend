@@ -369,8 +369,6 @@ export function App() {
 
           <AdminSystemLayout
               currentTab={adminTab}
-              busqueda={busquedaTiendas}
-              onBuscar={(valor) => { setBusquedaTiendas(valor); setAdminTab('tiendas'); }}
               onSelectTab={setAdminTab}
               onLogout={handleLogout}
           >
@@ -380,7 +378,6 @@ export function App() {
                     cargando={cargandoAdminTiendas}
                     error={errorAdminTiendas}
                     onRecargar={recargarAdminTiendas}
-                    onGoToRegister={() => setAdminTab('registrar')}
                     onGoToStores={() => setAdminTab('tiendas')}
                 />
             )}

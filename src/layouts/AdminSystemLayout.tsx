@@ -2,9 +2,7 @@ import React from 'react';
 import {
   LayoutDashboard,
   Store,
-  PlusCircle,
   ReceiptText,
-  Search,
   LogOut,
 } from 'lucide-react';
 
@@ -12,8 +10,6 @@ export type AdminTab = 'resumen' | 'tiendas' | 'registrar';
 
 interface AdminSystemLayoutProps {
   currentTab: AdminTab;
-  busqueda: string;
-  onBuscar: (valor: string) => void;
   onSelectTab: (tab: AdminTab) => void;
   onLogout: () => void;
   children: React.ReactNode;
@@ -21,8 +17,6 @@ interface AdminSystemLayoutProps {
 
 export const AdminSystemLayout: React.FC<AdminSystemLayoutProps> = ({
   currentTab,
-  busqueda,
-  onBuscar,
   onSelectTab,
   onLogout,
   children,
@@ -42,22 +36,7 @@ export const AdminSystemLayout: React.FC<AdminSystemLayoutProps> = ({
                 JADES
               </h1>
               <p className="text-xs text-jades-on-navy font-normal">
-                Créditos simples
-              </p>
-            </div>
-          </div>
-
-          {/* Badge de Rol: Administración */}
-          <div className="jades-sidebar-context flex items-center gap-3 rounded-lg px-3">
-            <div className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center font-bold text-xs text-white border border-white/20">
-              AS
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white leading-tight">
-                Administración
-              </p>
-              <p className="text-[11px] text-jades-on-navy font-normal">
-                Control de plataforma
+                Administración de plataforma
               </p>
             </div>
           </div>
@@ -84,7 +63,7 @@ export const AdminSystemLayout: React.FC<AdminSystemLayoutProps> = ({
               <button
                 onClick={() => onSelectTab('tiendas')}
                 className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                  currentTab === 'tiendas'
+                  currentTab === 'tiendas' || currentTab === 'registrar'
                     ? 'bg-[#087f5b] text-white shadow-sm'
                     : 'text-jades-soft hover:bg-white/5 hover:text-white'
                 }`}
@@ -93,22 +72,11 @@ export const AdminSystemLayout: React.FC<AdminSystemLayoutProps> = ({
                 <span>Tiendas</span>
               </button>
 
-              <button
-                onClick={() => onSelectTab('registrar')}
-                className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                  currentTab === 'registrar'
-                    ? 'bg-[#087f5b] text-white shadow-sm'
-                    : 'text-jades-soft hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>Registrar tienda</span>
-              </button>
             </nav>
           </div>
         </div>
 
-        {/* Footer del Sidebar: Administrador sistema / Cerrar sesión */}
+        {/* Footer del Sidebar: Administrador del sistema / Cerrar sesión */}
         <div className="jades-profile flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold text-xs text-white border border-white/20">
@@ -134,26 +102,9 @@ export const AdminSystemLayout: React.FC<AdminSystemLayoutProps> = ({
       <div className="flex-1 flex flex-col min-w-0">
         {/* Barra Superior Header */}
         <header className="jades-topbar h-16 shrink-0 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-slate-700">Administrador del sistema</span>
-
-          <div className="flex items-center space-x-3">
-            {/* Buscador rápido */}
-            <div className="relative hidden sm:block w-[255px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar tienda..."
-                aria-label="Buscar tienda"
-                value={busqueda}
-                onChange={e => onBuscar(e.target.value)}
-                className="w-full min-h-11 pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#087f5b]"
-              />
-            </div>
-
-            {/* Avatar AS */}
-            <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-xs text-slate-700">
-              AS
-            </div>
+          <div className="flex items-center gap-2 text-sm text-jades-muted">
+            <span>Administración</span><span aria-hidden="true">/</span>
+            <span className="font-semibold text-jades-ink">{currentTab === 'resumen' ? 'Resumen general' : currentTab === 'registrar' ? 'Registrar tienda' : 'Tiendas'}</span>
           </div>
         </header>
 

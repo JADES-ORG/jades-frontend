@@ -2,7 +2,6 @@ import { ModalShell, cuerpoModal } from '../store-admin/ModalShell';
 import { AyudaCampo } from '../shared/AyudaCampo';
 import { ConfirmarEstado } from '../shared/ConfirmarEstado';
 import React, { useEffect, useState } from 'react';
-import { Info } from 'lucide-react';
 import { actualizarTienda, consultarTienda, desactivarTienda, reactivarTienda } from '../../api/tiendas';
 import { obtenerMensajeError } from '../../api/errores';
 import type { ActualizarTiendaRequest, TiendaDetalleResponse } from '../../types/tiendas';
@@ -113,12 +112,12 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
 
   const campos: { campo: keyof ActualizarTiendaRequest; etiqueta: string; ayuda: string; max: number; required?: boolean; tipo?: string }[] = [
     { campo: 'nombreTienda', etiqueta: 'Nombre comercial', ayuda: 'Nombre con el que se identifica el negocio.', max: 120, required: true },
-    { campo: 'razonSocial', etiqueta: 'Razón social o responsable', ayuda: 'Nombre legal del negocio o de su responsable.', max: 150, required: true },
-    { campo: 'giroDeNegocio', etiqueta: 'Tipo / giro del negocio', ayuda: 'Actividad principal del establecimiento.', max: 50, required: true },
-    { campo: 'telefonoTienda', etiqueta: 'Teléfono', ayuda: 'Número de contacto de la tienda.', max: 15 },
-    { campo: 'direccion', etiqueta: 'Dirección', ayuda: 'Ubicación del establecimiento.', max: 200, required: true },
-    { campo: 'correoTienda', etiqueta: 'Correo del negocio', ayuda: 'Correo de contacto del establecimiento.', max: 150, tipo: 'email' },
     { campo: 'documentoTienda', etiqueta: 'RUC', ayuda: 'Ingresa los 11 dígitos del RUC del establecimiento.', max: 11, required: true },
+    { campo: 'razonSocial', etiqueta: 'Razón social o responsable', ayuda: 'Nombre legal del negocio o de su responsable.', max: 150, required: true },
+    { campo: 'giroDeNegocio', etiqueta: 'Giro de negocio', ayuda: 'Actividad principal del establecimiento. Por ejemplo: bodega, librería o ferretería.', max: 50, required: true },
+    { campo: 'direccion', etiqueta: 'Dirección', ayuda: 'Ubicación del establecimiento.', max: 200, required: true },
+    { campo: 'telefonoTienda', etiqueta: 'Teléfono del negocio', ayuda: 'Número de contacto de la tienda.', max: 15 },
+    { campo: 'correoTienda', etiqueta: 'Correo del negocio', ayuda: 'Correo de contacto del establecimiento.', max: 150, tipo: 'email' },
   ];
 
   if (confirmar) return <ConfirmarEstado titulo={activa ? 'Desactivar tienda' : 'Reactivar tienda'}
@@ -127,20 +126,20 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
     onCancelar={() => { setError(null); setConfirmar(false); }} onConfirmar={() => void guardar()} />;
 
   return (
-    <ModalShell titulo="Editar tienda" descripcion="Datos generales, administradores asignados y estado." onClose={onClose} bloqueado={guardando} ancho="normal">
+    <ModalShell titulo="Editar tienda" descripcion="Datos generales, administradores del negocio asignados y estado." onClose={onClose} bloqueado={guardando} ancho="normal">
       <form onSubmit={handleSubmit} className={cuerpoModal}>
           {cargando && <p role="status" className="text-xs text-jades-muted">Consultando tienda...</p>}
           {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error} {!consultado && <button type="button" onClick={() => setRecarga(n => n + 1)} className="underline font-semibold">Reintentar</button>}</p>}
           <fieldset disabled={bloqueado || !activa} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {campos.map(({ campo, etiqueta, ayuda, max, required, tipo }) => (
               <div key={campo}>
-                <div className="flex items-baseline gap-1"><label htmlFor={campo} className="text-sm font-semibold">{etiqueta}</label><AyudaCampo etiqueta={etiqueta} texto={ayuda} /></div>
+                <div className="flex items-baseline gap-1"><label htmlFor={campo} className="text-sm font-semibold">{etiqueta}{required && <span className="text-jades-primary"> *</span>}</label><AyudaCampo etiqueta={etiqueta} texto={ayuda} /></div>
                 <input id={campo} type={tipo || 'text'} required={required} maxLength={max} pattern={campo === 'documentoTienda' ? '[0-9]{11}' : undefined} inputMode={campo === 'documentoTienda' ? 'numeric' : undefined}
                   value={formulario[campo] ?? ''} onChange={e => cambiar(campo, e.target.value)} className="mt-1 w-full px-3.5 min-h-11 py-2 text-sm bg-white border border-jades-line rounded-xl focus:border-jades-primary outline-none disabled:bg-jades-subtle disabled:text-jades-muted" />
               </div>
             ))}
           </fieldset>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-xl border border-jades-line bg-jades-subtle p-4">
             <div>
               <div className="flex items-baseline gap-1"><label htmlFor="estadoTienda" className="text-sm font-semibold">Estado actual</label><AyudaCampo etiqueta="Estado actual" texto="Cambia el estado y guarda para confirmar. Inactivo impide nuevas ventas y modificaciones, pero conserva las consultas y cobranzas."/></div>
               <select id="estadoTienda" value={estado} disabled={bloqueado} onChange={e => setEstado(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-jades-line bg-white px-3.5 py-2 text-sm text-jades-ink outline-none focus:border-jades-primary disabled:bg-jades-subtle disabled:text-jades-muted">
@@ -148,20 +147,17 @@ export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, ti
                 <option value="INACTIVO">Inactivo</option>
               </select>
             </div>
+            <p className="self-center text-xs text-jades-muted">{estado === 'INACTIVO' ? 'No permite nuevas ventas ni modificaciones. Se conservan las consultas y cobranzas.' : 'Permite operar con normalidad.'}</p>
           </div>
           <div className="border-t border-jades-line pt-4 space-y-3">
-            <h4 className="text-[11px] font-bold uppercase text-jades-muted">Administradores asignados</h4>
+            <h4 className="text-[11px] font-bold uppercase text-jades-muted">Administradores del negocio asignados</h4>
             {detalle.administradores.length ? detalle.administradores.map(a => (
               <div key={a.idUsuario} className="rounded-xl border border-jades-line p-3 text-xs">
                 <p className="font-semibold text-jades-ink">{a.nombreUsuario} · {a.activo ? 'Activo' : 'Inactivo'}</p>
                 <p className="text-jades-muted">{a.correoUsuario} · {a.telefonoUsuario || 'Sin teléfono'}</p>
               </div>
-            )) : <p className="text-xs text-jades-muted">No hay administradores vinculados.</p>}
-            <p className="text-xs text-jades-muted">Las credenciales y los datos de los administradores no se modifican desde este formulario.</p>
-          </div>
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex gap-3 text-emerald-800">
-            <Info className="w-5 h-5 shrink-0" />
-            <p className="text-xs">{activa ? 'Al desactivar se impiden nuevas ventas y modificaciones, pero se conservan las consultas y cobranzas.' : 'Los administradores asignados pueden consultar y cobrar deudas existentes. Reactiva la tienda para editar sus datos.'}</p>
+            )) : <p className="text-xs text-jades-muted">No hay administradores del negocio vinculados.</p>}
+            <p className="text-xs text-jades-muted">Las credenciales y los datos de las cuentas del negocio no se modifican desde este formulario.</p>
           </div>
           <div className="pt-4 border-t border-jades-line flex flex-wrap justify-end gap-3">
             <button type="button" disabled={guardando} onClick={onClose} className="min-h-11 px-5 py-2 border border-jades-line rounded-xl text-sm font-semibold">Cancelar</button>

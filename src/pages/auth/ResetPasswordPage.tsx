@@ -27,8 +27,8 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
     e.preventDefault();
     if (isLoading) return;
     setErrorMsg(null);
-    if (nuevaContrasena.length < 12 || !nuevaContrasena.trim() || new TextEncoder().encode(nuevaContrasena).length > 72) {
-      setErrorMsg('La contraseña debe tener al menos 12 caracteres y máximo 72 bytes.');
+    if (nuevaContrasena.length < 8 || !nuevaContrasena.trim() || new TextEncoder().encode(nuevaContrasena).length > 72) {
+      setErrorMsg('La contraseña debe tener al menos 8 caracteres y máximo 72 bytes.');
       return;
     }
     if (nuevaContrasena !== confirmarContrasena) {
@@ -77,7 +77,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
               id="nueva-contrasena"
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               maxLength={72}
               disabled={isLoading}
               required
@@ -87,7 +87,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
               className="w-full px-4 py-3 text-sm text-jades-ink bg-white border border-jades-line rounded-[10px] focus:border-jades-primary focus:ring-2 focus:ring-jades-primary/20 outline-none transition"
             />
             <p className="text-xs text-jades-muted mt-1.5 font-normal">
-              Usa al menos 12 caracteres y un máximo de 72 bytes.
+              Usa al menos 8 caracteres y un máximo de 72 bytes.
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
               id="confirmar-contrasena"
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               maxLength={72}
               disabled={isLoading}
               required
