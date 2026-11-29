@@ -1,9 +1,9 @@
 import { AyudaCampo } from '../../components/shared/AyudaCampo';
 import { CronogramaCredito } from '../../components/store-admin/CronogramaCredito';
-import { porcentaje } from '../../features/client-portal/model';
+import { fecha, porcentaje } from '../../features/client-portal/model';
 import { etiquetaMoneda, etiquetaPeriodo, horaCorta, iniciales, resumenTasaCompensatoria, resumenTasaMoratoria } from '../../features/clientes/model';
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, Trash2, Info, CheckCircle, ChevronRight, ArrowLeft, ChevronDown, Plus, Minus } from 'lucide-react';
+import { Search, Trash2, Info, CheckCircle, ChevronRight, ArrowLeft, ChevronDown, Plus, Minus, CalendarDays, ReceiptText, LoaderCircle } from 'lucide-react';
 import { listarClientes, consultarCondicionCrediticia, consultarCreditoDisponible } from '../../api/clientes';
 import { listarProductos } from '../../api/productos';
 import { admiteCantidadDecimal } from '../../types/productos';
@@ -54,26 +54,76 @@ function Datos({ datos }: { datos: [string, React.ReactNode][] }) {
   </dl>;
 }
 
+function fechaCorte(valor: string) {
+  const hora = valor.split('T')[1];
+  return fecha(valor) + (hora ? ' · ' + horaCorta(hora) + ' h' : '');
+}
+
 function ResumenSimulacion({ simulacion: s }: { simulacion: SimulacionVentaResponse }) {
   const m = (v: number) => dinero(v, s.moneda);
   const u = s.pagoUnico;
-  return <section className="space-y-4">
-    <Datos datos={[
-      ['Fecha y hora cotizada', s.fechaVenta + ' ' + s.horaVenta],
-      ['Corte aplicable', s.fechaCorteAsignada], ['Fecha de pago', s.fechaPagoAsignada],
-      ['Capital cotizado', m(s.capitalVenta)], ['Capital a reservar', m(s.capitalReservado)],
-      ['Total a pagar', m(s.totalPagar)], ['Disponible al cotizar', m(s.creditoDisponible)],
-      ['Disponible posterior estimado', m(s.creditoDisponiblePosterior)],
-    ]}/>
-    {s.cronograma && <CronogramaCredito plan={s.cronograma}/>}
-    {u && <><h4 className="font-bold text-sm">Simulación de pago único</h4><Datos datos={[
-      ['Capital', m(u.capital)], ['Días de financiamiento', u.diasFinanciamiento],
-      ['TED', porcentaje(u.tasaEfectivaDiaria)],
-      ['Tasa efectiva del periodo', porcentaje(u.tasaEfectivaPeriodo)],
-      ['Interés compensatorio', m(u.interesCompensatorio)], ['Total sin mora', m(u.totalSinMora)],
-    ]}/></>}
-    <div className="text-xs text-jades-muted divide-y divide-jades-line">{s.detalles.map(d => <div key={d.idProducto} className="flex justify-between p-2"><span>{d.cantidad} × {d.nombreProducto} · {m(d.precioUnitario)}</span><strong>{m(d.subtotal)}</strong></div>)}</div>
+  const plan = s.cronograma;
+  const reservaDistinta = Math.round(s.capitalReservado * 100) !== Math.round(s.capitalVenta * 100);
+  return <section className="space-y-5">
+    <div className="grid gap-3 sm:grid-cols-3">
+      {([
+        ['Monto de la compra', m(s.capitalVenta), 'Precio a crédito de los productos'],
+        ['Total a pagar', m(s.totalPagar), 'Incluye intereses, sin mora'],
+        ['Crédito disponible después de la venta', m(s.creditoDisponiblePosterior), 'Saldo estimado'],
+      ] as const).map(([label, valor, nota], i) => <div key={label} className={'min-w-0 rounded-xl border p-4 ' + (i === 1 ? 'border-jades-primary bg-jades-navy text-white' : i === 2 ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-jades-subtle')}>
+        <p className={'text-xs font-medium ' + (i === 1 ? 'text-emerald-100' : 'text-jades-muted')}>{label}</p>
+        <p className={'mt-2 break-words text-xl font-bold tabular-nums ' + (i === 1 ? 'text-white' : i === 2 ? 'text-jades-primary' : 'text-jades-ink')}>{valor}</p>
+        <p className={'mt-1 text-xs ' + (i === 1 ? 'text-emerald-100/80' : 'text-jades-muted')}>{nota}</p>
+      </div>)}
+    </div>
+    <div className="space-y-3">
+      <h4 className="text-sm font-bold text-jades-navy">Fechas y ciclo de pago</h4>
+      <Datos datos={[
+        ['Fecha de cálculo', fecha(s.fechaVenta) + ' · ' + horaCorta(s.horaVenta) + ' h'],
+        ['Fecha de corte aplicada', fechaCorte(s.fechaCorteAsignada)],
+        [plan ? 'Fin del periodo de gracia' : 'Fecha de vencimiento', fecha(plan ? plan.fechaFinGracia : s.fechaPagoAsignada)],
+        [plan ? 'Primera cuota' : 'Días hasta el pago', plan ? fecha(plan.cuotas[0]?.fechaVencimiento) : u?.diasFinanciamiento ?? '—'],
+      ]}/>
+    </div>
+    <div className="space-y-3">
+      <h4 className="text-sm font-bold text-jades-navy">Detalle del cálculo</h4>
+      {u && <Datos datos={[
+        ['Tasa diaria equivalente (TED)', porcentaje(u.tasaEfectivaDiaria)],
+        ['Tasa efectiva del periodo', porcentaje(u.tasaEfectivaPeriodo)],
+        ['Interés por financiamiento', m(u.interesCompensatorio)],
+      ]}/>}
+      {plan && <>
+        <Datos datos={[
+          ['Días de gracia', plan.diasGracia ?? '—'],
+          ['Interés durante la gracia', m(plan.interesGracia)],
+          ['Capital después de la gracia (ocupa el crédito)', m(plan.capitalCapitalizado)],
+          ['Tasa mensual equivalente (TEM)', porcentaje(plan.tasaEfectivaMensual)],
+          ['Tasa diaria equivalente (TED)', porcentaje(plan.tasaEfectivaDiaria)],
+          ['Número de cuotas', plan.numeroCuotas],
+          ['Cuota mensual base', m(plan.cuotaBase)],
+          ['Intereses de las cuotas', m(plan.interesesTotales)],
+        ]}/>
+        <CronogramaCredito plan={plan} soloTabla/>
+      </>}
+    </div>
+    <div className="rounded-xl border border-jades-line bg-jades-subtle p-4">
+      <h4 className="text-sm font-bold text-jades-navy">Uso del crédito disponible</h4>
+      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt className="text-xs text-jades-muted">Disponible antes de la venta</dt><dd className="mt-1 font-semibold tabular-nums">{m(s.creditoDisponible)}</dd></div>
+        <div><dt className="text-xs text-jades-muted">Monto que se descontará del crédito disponible</dt><dd className="mt-1 font-semibold tabular-nums">{reservaDistinta ? 'Capital después de la gracia' : 'Monto de la compra'}</dd></div>
+      </dl>
+      {reservaDistinta && <p className="mt-3 text-xs text-jades-muted">En el pago en meses, el capital incluye los intereses generados durante el periodo de gracia.</p>}
+    </div>
   </section>;
+}
+
+function ProductosConfirmacion({ simulacion: s }: { simulacion: SimulacionVentaResponse }) {
+  return <div className="divide-y divide-jades-line text-sm">
+    {s.detalles.map(d => <div key={d.idProducto} className="flex items-start justify-between gap-3 py-3">
+      <div className="min-w-0"><p className="break-words font-medium text-jades-ink">{d.cantidad} × {d.nombreProducto}</p><p className="mt-0.5 text-xs text-jades-muted">{dinero(d.precioUnitario, s.moneda)} por unidad de medida</p></div>
+      <strong className="shrink-0 tabular-nums">{dinero(d.subtotal, s.moneda)}</strong>
+    </div>)}
+  </div>;
 }
 
 export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTienda, idClienteInicial, onCancel }) => {
@@ -98,6 +148,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   const [cotizacion, setCotizacion] = useState<{ clave: string; datos: SimulacionVentaResponse } | null>(null);
   const versionSimulacion = useRef(0);
   const [simulando, setSimulando] = useState(false);
+  const [intentoSimulacion, setIntentoSimulacion] = useState(0);
   const [error, setError] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [venta, setVenta] = useState<VentaResponse | null>(null);
@@ -228,24 +279,39 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
   }
 
   const solicitud = construirSolicitud();
-  const claveSolicitud = solicitud ? `${idTienda}:${JSON.stringify(solicitud)}` : null;
+  const solicitudJson = solicitud ? JSON.stringify(solicitud) : null;
+  const claveSolicitud = solicitudJson ? idTienda + ':' + solicitudJson : null;
   const simulacion = cotizacion?.clave === claveSolicitud ? cotizacion.datos : null;
 
-  async function simular() {
-    if (!solicitud || !claveSolicitud || !puedeAvanzar || !modalidadValida || simulando) return;
+  useEffect(() => {
+    if (paso !== 3) return;
+    if (!solicitudJson || !claveSolicitud || !puedeAvanzar || !modalidadValida) {
+      setSimulando(false);
+      setCotizacion(null);
+      return;
+    }
+    const controller = new AbortController();
     const version = ++versionSimulacion.current;
-    setSimulando(true); setCotizacion(null); setError('');
-    try {
-      const resultado = await simularVenta(idTienda, solicitud);
-      if (version !== versionSimulacion.current) return;
-      setCotizacion({ clave: claveSolicitud, datos: resultado });
-      setCondicion(anterior => anterior?.idCliente === resultado.idCliente ? {
-        ...anterior, limiteCredito: resultado.limiteCredito,
-        creditoUtilizado: resultado.creditoUtilizado, creditoDisponible: resultado.creditoDisponible,
-      } : anterior);
-    } catch (e) { if (version === versionSimulacion.current) setError(obtenerMensajeError(e)); }
-    finally { if (version === versionSimulacion.current) setSimulando(false); }
-  }
+    setSimulando(true);
+    setCotizacion(null);
+    setError('');
+    const timer = window.setTimeout(async () => {
+      try {
+        const resultado = await simularVenta(idTienda, JSON.parse(solicitudJson) as RegistrarVentaRequest, controller.signal);
+        if (controller.signal.aborted || version !== versionSimulacion.current) return;
+        setCotizacion({ clave: claveSolicitud, datos: resultado });
+        setCondicion(anterior => anterior?.idCliente === resultado.idCliente ? {
+          ...anterior, limiteCredito: resultado.limiteCredito,
+          creditoUtilizado: resultado.creditoUtilizado, creditoDisponible: resultado.creditoDisponible,
+        } : anterior);
+      } catch (e) {
+        if (!controller.signal.aborted && version === versionSimulacion.current) setError(obtenerMensajeError(e));
+      } finally {
+        if (!controller.signal.aborted && version === versionSimulacion.current) setSimulando(false);
+      }
+    }, 200);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [paso, idTienda, solicitudJson, claveSolicitud, puedeAvanzar, modalidadValida, intentoSimulacion]);
 
   const superaLimite = simulacion !== null && !!condicion && simulacion.capitalReservado > condicion.creditoDisponible;
   const reserva = simulacion?.capitalReservado;
@@ -265,7 +331,7 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
     }
   }
 
-  const listo = !actualizandoSaldo && modalidadValida && !!simulacion && !superaLimite && (modalidad === 'MENSUAL' ? !!simulacion.cronograma : !!simulacion.pagoUnico);
+  const listo = !actualizandoSaldo && puedeAvanzar && modalidadValida && !!simulacion && !superaLimite && (modalidad === 'MENSUAL' ? !!simulacion.cronograma : !!simulacion.pagoUnico);
   async function confirmar() {
     if (!solicitud || !listo || envioEnCurso.current || venta) return;
     envioEnCurso.current = true; setRegistrando(true); setError('');
@@ -475,38 +541,105 @@ export const StoreNuevaVentaPage: React.FC<StoreNuevaVentaPageProps> = ({ idTien
         <button type="button" className={principal} disabled={!puedeAvanzar} onClick={() => { setModalidad(mensualPermitido ? 'MENSUAL' : 'UNICO'); invalidaSimulacion(); setPaso(3); }}>Continuar</button>
       </div>
     </>}
-    {paso === 3 && <section className={panel}>
-      <div className="flex items-baseline gap-1"><h3 className="font-bold">3. Modalidad de pago</h3><AyudaCampo etiqueta="la modalidad y el número de cuotas" texto="Elige una modalidad común a todos los artículos. Para un crédito mensual, el número de cuotas debe respetar el plazo pactado con el cliente." /></div>
-      <div className="grid sm:grid-cols-2 gap-3">
-        {([['UNICO','Pago único del ciclo',unicoPermitido],['MENSUAL','Pago en meses · método francés',mensualPermitido]] as const).map(([v,label,permitido]) => <button key={v} disabled={!permitido} onClick={() => { setModalidad(v); invalidaSimulacion(); }} className={`p-4 border-2 rounded-2xl text-sm font-semibold text-left disabled:opacity-40 ${modalidad===v ? 'border-jades-primary bg-emerald-50' : 'border-jades-line'}`}>{label}</button>)}
-      </div>
-      {modalidad === 'MENSUAL' && condicion && <>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label className="text-xs font-semibold">Número de cuotas<select className={campo} value={cuotas} onChange={e => { setCuotas(Number(e.target.value)); invalidaSimulacion(); }}>{Array.from({length:Math.min(condicion.plazoMaximo,120)},(_,i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
-          <div className="text-xs text-jades-muted">El periodo de gracia se calcula automáticamente según las fechas pactadas con el cliente.</div>
+    {paso === 3 && <>
+      <section className={panel}>
+        <div>
+          <div className="flex items-center gap-1"><h3 className="font-bold">3. Configura la modalidad de pago</h3><AyudaCampo etiqueta="la modalidad y el número de cuotas" texto="Elige una modalidad común a todos los artículos. En el pago mensual, el número de cuotas debe respetar el plazo pactado con el cliente."/></div>
+          <p className="mt-1 text-[13px] text-jades-muted">Elige cómo pagará el cliente. El cálculo se actualizará automáticamente.</p>
         </div>
-      </>}
-      {modalidad === 'UNICO' && <p className="text-xs text-jades-muted">El cliente realizará un solo pago en la fecha de vencimiento.</p>}
-      <button className={secundario} disabled={simulando || !modalidadValida || !puedeAvanzar} onClick={simular}>{simulando ? 'Calculando...' : 'Simular venta'}</button>
-      {simulacion && <ResumenSimulacion simulacion={simulacion}/>}
-      {superaLimite && aviso('El capital a reservar supera el crédito disponible del cliente.')}
-      {simulacion && <p className="text-xs text-jades-muted">La simulación es referencial. El importe y el saldo se actualizarán al confirmar la venta.</p>}
-      {condicion && <Datos datos={[[ 'Crédito disponible', m(condicion.creditoDisponible)], ['Capital a reservar', reserva === undefined ? 'Simula primero' : m(reserva)], ['Disponible posterior estimado', restante === null ? '—' : m(restante)]]}/>}
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-      <div className="flex justify-end gap-3"><button className={secundario} onClick={() => { invalidaSimulacion(); setPaso(2); }}>Atrás</button><button className={principal} disabled={!listo || simulando} onClick={() => setPaso(4)}>Continuar</button></div>
-    </section>}
-    {paso === 4 && <section className={panel}>
-      <h3 className="font-bold">4. Revisa y confirma la venta</h3>
-      <Datos datos={[[ 'Cliente', cliente?.nombreCliente], ['DNI', cliente?.dniCliente], ['Modalidad', modalidad], ['Cuotas', modalidad === 'UNICO' ? 1 : cuotas], ['Capital cotizado', simulacion ? dinero(simulacion.capitalVenta, simulacion.moneda) : '—'], ['Total preliminar', simulacion ? dinero(simulacion.totalPagar, simulacion.moneda) : '—'], ['Crédito disponible', condicion ? m(condicion.creditoDisponible) : '—'], ['Capital a reservar', reserva === undefined ? '—' : m(reserva)], ['Disponible posterior estimado', restante === null ? '—' : m(restante)]]}/>
-      <div className="divide-y divide-jades-line text-xs">{simulacion?.detalles.map(i => <div key={i.idProducto} className="flex justify-between p-2"><span>{i.cantidad} × {i.nombreProducto}</span><strong>{dinero(i.subtotal, simulacion.moneda)}</strong></div>)}</div>
-      {simulacion && <ResumenSimulacion simulacion={simulacion}/>}
-      <button className={secundario} disabled={actualizandoSaldo || registrando} onClick={actualizarSaldo}>{actualizandoSaldo ? 'Consultando saldo...' : 'Actualizar crédito disponible'}</button>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([
+            ['UNICO', 'Pago único del ciclo', 'Un solo pago en la fecha de vencimiento.', unicoPermitido, CalendarDays],
+            ['MENSUAL', 'Pago en meses', 'Cuotas mensuales mediante el método francés.', mensualPermitido, ReceiptText],
+          ] as const).map(([v, label, descripcion, permitido, Icono]) => <button type="button" key={v} disabled={!permitido} aria-pressed={modalidad === v}
+            onClick={() => { if (modalidad !== v) { setModalidad(v); invalidaSimulacion(); } }}
+            className={'flex items-start gap-3 rounded-xl border p-4 text-left transition disabled:opacity-40 ' + (modalidad === v ? 'border-jades-primary bg-jades-soft' : 'border-jades-line bg-white hover:bg-jades-subtle')}>
+            <Icono aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-jades-primary"/>
+            <span className="min-w-0"><span className="block text-sm font-semibold text-jades-ink">{label}</span><span className="mt-1 block text-xs text-jades-muted">{permitido ? descripcion : 'No disponible para los productos elegidos.'}</span></span>
+          </button>)}
+        </div>
+        {modalidad === 'MENSUAL' && condicion && <div className="grid items-end gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5 text-sm font-semibold">Número de cuotas
+            <select className={campo} value={cuotas} onChange={e => { setCuotas(Number(e.target.value)); invalidaSimulacion(); }}>
+              {Array.from({length: Math.min(condicion.plazoMaximo, 120)}, (_,i) => <option key={i+1} value={i+1}>{i+1} {i === 0 ? 'cuota' : 'cuotas'}</option>)}
+            </select>
+          </label>
+          <p className="pb-2 text-xs leading-relaxed text-jades-muted">El periodo de gracia se calcula automáticamente según las fechas pactadas con el cliente.</p>
+        </div>}
+        {simulando && <div role="status" className="flex items-center gap-2 rounded-xl border border-jades-line bg-jades-subtle p-4 text-sm text-jades-muted"><LoaderCircle aria-hidden="true" className="size-4 animate-spin text-jades-primary"/> Calculando condiciones de pago...</div>}
+        {!simulando && simulacion && <ResumenSimulacion simulacion={simulacion}/>}
+        {!puedeAvanzar && aviso('Revisa los productos y el crédito disponible antes de continuar.')}
+        {superaLimite && aviso('El monto que ocupa el crédito, incluidos los intereses de gracia cuando corresponda, supera el crédito disponible.')}
+        {error && <div role="alert" className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p>{error}</p>
+          <button type="button" className={secundario + ' bg-white'} disabled={simulando || !puedeAvanzar || !modalidadValida} onClick={() => { setError(''); setIntentoSimulacion(n => n + 1); }}>Reintentar cálculo</button>
+        </div>}
+        {simulacion && <div className="flex items-start gap-2 rounded-lg bg-jades-soft px-4 py-3 text-xs leading-relaxed text-jades-navy">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-jades-primary"/><p>Los importes son estimados. El sistema volverá a validar precios, fechas y crédito disponible al confirmar.</p>
+        </div>}
+      </section>
+      <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" className={secundario + ' bg-white'} onClick={() => { invalidaSimulacion(); setPaso(2); }}>Atrás</button>
+        <button type="button" className={principal} disabled={!listo || simulando} onClick={() => setPaso(4)}>Continuar</button>
+      </div>
+    </>}
+    {paso === 4 && <>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]">
+        <section className={panel}>
+          <div><h3 className="font-bold">4. Revisa y confirma la venta</h3><p className="mt-1 text-[13px] text-jades-muted">Verifica los datos antes de registrar el crédito.</p></div>
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-jades-muted">Cliente</h4>
+            <div className="flex items-center gap-3 rounded-lg bg-jades-subtle p-3">
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-jades-soft text-xs font-bold text-jades-navy">{iniciales(cliente?.nombreCliente ?? '')}</span>
+              <div className="min-w-0"><p className="break-words text-sm font-bold">{cliente?.nombreCliente}</p><p className="text-xs text-jades-muted">DNI {cliente?.dniCliente}</p></div>
+            </div>
+          </div>
+          {simulacion && <>
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-jades-muted">Productos y servicios</h4>
+              <ProductosConfirmacion simulacion={simulacion}/>
+            </div>
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-jades-muted">Plan de pagos</h4>
+              <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-jades-line bg-jades-line text-sm sm:grid-cols-2">
+                {([
+                  ['Modalidad', modalidad === 'UNICO' ? 'Pago único del ciclo' : cuotas + ' cuotas · método francés'],
+                  [modalidad === 'UNICO' ? 'Fecha de vencimiento' : 'Primera cuota', fecha(simulacion.cronograma?.cuotas[0]?.fechaVencimiento ?? simulacion.fechaPagoAsignada)],
+                  ['Tasa pactada', condicion ? resumenTasaCompensatoria(condicion) : '—'],
+                  ['Fecha de corte aplicada', fechaCorte(simulacion.fechaCorteAsignada)],
+                ] as const).map(([label, valor]) => <div key={label} className="min-w-0 bg-white p-4"><dt className="text-xs text-jades-muted">{label}</dt><dd className="mt-1 break-words font-semibold">{valor}</dd></div>)}
+              </dl>
+            </div>
+          </>}
+        </section>
+        {simulacion && <aside className="space-y-4 rounded-[13px] bg-jades-navy p-5 text-white sm:p-6">
+          <h3 className="text-sm font-bold">Resumen de la venta</h3>
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between gap-2"><dt className="text-emerald-100/80">Monto de la compra</dt><dd className="font-semibold tabular-nums">{m(simulacion.capitalVenta)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-emerald-100/80">Intereses totales</dt><dd className="font-semibold tabular-nums">{m(Math.round((simulacion.totalPagar - simulacion.capitalVenta) * 100) / 100)}</dd></div>
+          </dl>
+          <div className="border-y border-white/15 py-4">
+            <p className="text-xs text-emerald-100/80">Total a pagar (sin mora)</p>
+            <p className="mt-1 break-words text-3xl font-bold tabular-nums">{m(simulacion.totalPagar)}</p>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs text-emerald-100/80">Crédito disponible después de esta venta</p>
+            <p className="break-words text-xl font-bold tabular-nums">{restante === null ? '—' : m(restante)}</p>
+            <p className="text-xs leading-relaxed text-emerald-100/80">Disponible antes: {condicion ? m(condicion.creditoDisponible) : '—'}.</p>
+            {Math.round(simulacion.capitalReservado * 100) !== Math.round(simulacion.capitalVenta * 100) && <p className="text-xs leading-relaxed text-emerald-100/80">Monto que ocupa el crédito, incluida la gracia: {m(simulacion.capitalReservado)}.</p>}
+            {listo && <p className="flex items-center gap-1.5 text-xs text-emerald-100"><CheckCircle aria-hidden="true" className="size-4 shrink-0"/> Venta dentro del límite disponible</p>}
+          </div>
+          <button type="button" className="text-xs font-medium text-emerald-100 underline underline-offset-4 disabled:opacity-50" disabled={actualizandoSaldo || registrando} onClick={actualizarSaldo}>{actualizandoSaldo ? 'Consultando saldo...' : 'Verificar crédito disponible'}</button>
+        </aside>}
+      </div>
       {errorSaldo && <p role="alert" className="text-xs text-red-700">{errorSaldo}</p>}
       {!listo && !actualizandoSaldo && aviso('Revisa la disponibilidad de crédito y los datos de la venta antes de confirmar.')}
-      {aviso('Al confirmar, se registrará la venta y se descontará el capital correspondiente del crédito disponible del cliente.')}
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-      <div className="flex justify-end gap-3"><button className={secundario} disabled={registrando || actualizandoSaldo} onClick={() => { invalidaSimulacion(); setPaso(3); }}>Atrás</button><button className={principal} disabled={!listo || registrando} onClick={confirmar}>{registrando ? 'Registrando...' : 'Confirmar crédito'}</button></div>
-    </section>}
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" className={secundario + ' bg-white'} disabled={registrando || actualizandoSaldo} onClick={() => { invalidaSimulacion(); setPaso(3); }}>Atrás</button>
+        <button type="button" className={principal} disabled={!listo || registrando} onClick={confirmar}>{registrando ? 'Registrando...' : 'Confirmar crédito'}</button>
+      </div>
+    </>}
     </>}
   </div>;
 };
