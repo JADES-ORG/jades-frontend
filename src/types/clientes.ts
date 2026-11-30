@@ -33,3 +33,43 @@ export interface CondicionCrediticiaResponse extends CreditoDisponibleResponse {
   periodoTasaMora: string;
   capitalizacionMora: string | null;
 }
+
+export type PeriodoTasa =
+    | 'DIARIA'
+    | 'QUINCENAL'
+    | 'MENSUAL'
+    | 'BIMESTRAL'
+    | 'TRIMESTRAL'
+    | 'CUATRIMESTRAL'
+    | 'SEMESTRAL'
+    | 'ANUAL';
+
+/** POST /tiendas/{tienda}/clientes: vincula una cuenta personal existente a la tienda. */
+export interface RegistrarClienteRequest {
+  correoCliente: string;
+}
+
+/** PUT /tiendas/{tienda}/clientes/{id}: datos generales del cliente. */
+export interface ActualizarClienteRequest {
+  nombreCliente: string;
+  dniCliente: string;
+  telefonoCliente: string | null;
+}
+
+/** POST y PUT de /condicion-crediticia. Las tasas se envían como fracción (2.5 % = 0.025). */
+export interface CondicionCrediticiaRequest {
+  monedaCredito: 'PEN' | 'USD';
+  limiteCredito: number;
+  plazoMaximo: number;
+  diaCorte: number;
+  diaPago: number;
+  horaCorte: string;
+  tipoTasa: TipoTasa;
+  tasaInteres: number;
+  periodoTasa: PeriodoTasa;
+  capitalizacionTasa: PeriodoTasa | null;
+  tipoTasaMora: TipoTasa;
+  tasaMoratoria: number;
+  periodoTasaMora: PeriodoTasa;
+  capitalizacionMora: PeriodoTasa | null;
+}

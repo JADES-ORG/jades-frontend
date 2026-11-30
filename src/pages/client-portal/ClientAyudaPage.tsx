@@ -1,156 +1,26 @@
-import React from 'react';
+import { ArrowRight, Home, ShoppingBag, Wallet, ChevronDown } from "lucide-react";
+import type { ClientTab } from "../../layouts/ClientPortalLayout";
 
-export const ClientAyudaPage: React.FC = () => {
-  return (
-    <div className="space-y-8 w-full">
-      {/* Encabezado */}
-      <div>
-        <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Ayuda
-        </h2>
-        <p className="text-sm text-slate-500 mt-1 font-normal">
-          Guía para consultar tus compras, cronogramas y pagos.
-        </p>
-      </div>
-
-      {/* Banner Verde Superior */}
-      <div className="bg-[#f0fdf4] border border-[#dcfce7] rounded-3xl p-6 sm:p-7 shadow-xs">
-        <h3 className="text-sm sm:text-base font-bold text-slate-900">
-          Tu cuenta reúne todo lo relacionado con tus créditos
-        </h3>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed font-normal">
-          Desde aquí puedes revisar cuánto debes, cuándo vence tu próximo pago y el detalle de cada compra sin modificar las condiciones pactadas. Los pagos los registra el negocio desde la fecha pactada; el alcance actual no contempla pagos anticipados.
-        </p>
-      </div>
-
-      {/* Sección 1: Dónde encontrar cada información */}
-      <div className="space-y-4">
-        <h3 className="text-base sm:text-lg font-bold text-slate-900">
-          Dónde encontrar cada información
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Opción 1 */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#139a6c]">
-              OPCIÓN 1
-            </span>
-            <h4 className="text-base font-bold text-slate-900 mt-2">
-              Mi resumen
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Consulta capital pendiente, crédito disponible, próximo pago y estado general de tu cuenta.
-            </p>
-          </div>
-
-          {/* Opción 2 */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#139a6c]">
-              OPCIÓN 2
-            </span>
-            <h4 className="text-base font-bold text-slate-900 mt-2">
-              Mis compras
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Revisa tus compras a crédito. Desde cada operación puedes abrir el plan de pagos o el detalle del pago único.
-            </p>
-          </div>
-
-          {/* Opción 3 */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#139a6c]">
-              OPCIÓN 3
-            </span>
-            <h4 className="text-base font-bold text-slate-900 mt-2">
-              Mis pagos
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Consulta obligaciones pendientes, pagos realizados, vencimientos y posibles intereses por mora.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Sección 2: Cómo leer tu crédito */}
-      <div className="space-y-4">
-        <h3 className="text-base sm:text-lg font-bold text-slate-900">
-          Cómo leer tu crédito
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              Capital pendiente
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Parte del dinero financiado que todavía falta amortizar.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              Crédito disponible
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Monto que aún puedes utilizar según tu límite autorizado.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              Fecha de vencimiento
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Día pactado para cancelar la obligación completa.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              Mora
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Interés adicional que puede generarse cuando el pago se realiza después del vencimiento.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Sección 3: Preguntas frecuentes */}
-      <div className="space-y-4">
-        <h3 className="text-base sm:text-lg font-bold text-slate-900">
-          Preguntas frecuentes
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              ¿Puedo pagar solo una parte?
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              No. JADES registra el pago por el total exigible de la obligación.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              ¿Qué ocurre si pago tarde?
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              El sistema calcula los días de atraso y, cuando corresponde, agrega intereses por mora.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-            <h4 className="text-sm font-bold text-slate-900">
-              ¿Dónde veo mi cronograma?
-            </h4>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Ingresa a Mis compras y abre el plan de la operación financiada en meses.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+export function ClientAyudaPage({ onNavigate }: { onNavigate: (tab: ClientTab) => void }) {
+  const opciones = [
+    {tab:"resumen",title:"Mi resumen",text:"Revisa tu deuda, crédito disponible y condiciones vigentes.",Icono:Home},
+    {tab:"compras",title:"Mis compras",text:"Consulta lo que compraste y el detalle de cada financiamiento.",Icono:ShoppingBag},
+    {tab:"pagos",title:"Mis pagos",text:"Revisa vencimientos, intereses y pagos realizados.",Icono:Wallet},
+  ] as const;
+  const preguntas = [
+    ["¿Cómo se calcula mi deuda?","Los importes pendientes incluyen el capital y los intereses de las obligaciones registradas, así como los intereses moratorios cuando corresponden. El importe a cancelar anticipadamente puede variar."],
+    ["¿Qué es el capital pendiente?","Es el capital financiado que falta amortizar. Puede incluir intereses capitalizados durante el período de gracia."],
+    ["¿Cómo funciona mi límite de crédito?","El crédito disponible indica cuánto puedes utilizar según las condiciones autorizadas por el establecimiento."],
+    ["¿Qué pasa si no pago a tiempo?","El sistema considera los días de atraso y, cuando corresponde, aplica la tasa moratoria pactada."],
+    ["¿Puedo pagar solo una parte?","No se admiten pagos parciales de la obligación exigible a la fecha de pago."],
+    ["¿Puedo adelantar un pago?","Consulta con el establecimiento. El importe del cobro anticipado puede variar según las condiciones de tu crédito."],
+    ["¿Dónde consulto mi cronograma?","En Mis compras, abre el detalle de una compra financiada en cuotas."],
+    ["¿Cómo cambio de establecimiento?","Selecciona otro establecimiento desde el menú lateral. Cada cuenta se consulta por separado."],
+    ["¿Puedo pagar desde JADES?","No. El portal del cliente es de consulta. El administrador del negocio registra los pagos."],
+  ];
+  return <div className="client-sections client-help">
+    <div className="client-heading"><h2>¿En qué podemos ayudarte?</h2><p>Conoce cómo consultar tu cuenta de crédito en JADES.</p></div>
+    <div className="client-help-grid three">{opciones.map(({tab,title,text,Icono}) => <button className="client-panel client-help-shortcut" key={tab} onClick={() => onNavigate(tab)}><span className="client-stat-icon"><Icono size={21} aria-hidden="true" /></span><h4>{title}</h4><p>{text}</p><span className="client-link">Ir a {title.toLowerCase()} <ArrowRight size={15} aria-hidden="true" /></span></button>)}</div>
+    <section className="client-panel client-faq"><div className="client-panel-heading"><h3>Preguntas frecuentes</h3><p>Selecciona una pregunta para ver su respuesta.</p></div>{preguntas.map(([pregunta,respuesta]) => <details key={pregunta} name="client-faq"><summary>{pregunta}<ChevronDown size={18} aria-hidden="true" /></summary><p>{respuesta}</p></details>)}</section>
+  </div>;
+}

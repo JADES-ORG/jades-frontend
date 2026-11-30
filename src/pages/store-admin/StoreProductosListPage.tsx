@@ -1,75 +1,120 @@
-import React, { useState } from 'react';
-import { Plus, Search, ChevronDown, Package, ExternalLink } from 'lucide-react';
-import type { ProductoData } from '../../components/store-admin/ProductoModal';
+import { coincideBusqueda } from '../../features/busqueda';
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
+import { Paginacion } from '../../components/shared/Paginacion';
+import React, { useEffect, useRef, useState } from 'react';
+import { Plus, Search, Package, ExternalLink } from 'lucide-react';
+import { ImagenProducto, ProductoModal, type ProductoData } from '../../components/store-admin/ProductoModal';
+import { actualizarProducto, desactivarProducto, listarProductos, reactivarProducto, registrarProducto } from '../../api/productos';
+import { obtenerMensajeError } from '../../api/errores';
+import { UNIDADES_PRODUCTO, type ProductoRequest, type ProductoResponse } from '../../types/productos';
 
-export const initialProductos: ProductoData[] = [
-  {
-    id: 1,
-    nombre: 'Canasta de abarrotes',
-    tipo: 'Producto',
-    proveedor: 'Distribuidora Central',
-    marca: 'Selección San Blas',
-    unidad: 'Unidad',
-    precioContado: 78.00,
-    precioCredito: 85.00,
-    modalidad: 'Ambas modalidades',
-    estado: 'Activo',
-    descripcion: 'Selección de productos para el hogar',
-  },
-  {
-    id: 2,
-    nombre: 'Pack cuidado personal',
-    tipo: 'Producto',
-    proveedor: 'Distribuidora Vida',
-    marca: 'Vida',
-    unidad: 'Paquete',
-    precioContado: 40.00,
-    precioCredito: 45.00,
-    modalidad: 'Ambas modalidades',
-    estado: 'Activo',
-    descripcion: 'Kit de aseo y cuidado básico',
-  },
-  {
-    id: 3,
-    nombre: 'Corte de cabello',
-    tipo: 'Servicio',
-    proveedor: '',
-    marca: '—',
-    unidad: 'Servicio',
-    precioContado: 25.00,
-    precioCredito: 30.00,
-    modalidad: 'Pago único',
-    estado: 'Activo',
-    descripcion: 'Corte de cabello estilo clásico o moderno',
-  },
-  {
-    id: 4,
-    nombre: 'Masaje relajante',
-    tipo: 'Servicio',
-    proveedor: '',
-    marca: '—',
-    unidad: 'Sesión',
-    precioContado: 70.00,
-    precioCredito: 82.00,
-    modalidad: 'En meses',
-    estado: 'Activo',
-    descripcion: 'Sesión terapéutica descontracturante',
-  },
-];
-
-interface StoreProductosListPageProps {
-  productos: ProductoData[];
-  onNewProducto: () => void;
-  onEditProducto: (producto: ProductoData) => void;
+function convertirProducto(p: ProductoResponse): ProductoData {
+  return {
+    id: p.id,
+    nombre: p.nombreProducto,
+    tipo: p.tipoProducto === 'SERVICIO' ? 'Servicio' : 'Producto',
+    proveedor: p.proveedor ?? '',
+    marca: p.marca ?? '',
+    unidad: UNIDADES_PRODUCTO[p.unidadMedida as keyof typeof UNIDADES_PRODUCTO] ?? p.unidadMedida,
+    precioContado: Number(p.precioContado),
+    precioCredito: Number(p.precioCredito),
+    precioContadoUsd: p.precioContadoUsd ?? null,
+    precioCreditoUsd: p.precioCreditoUsd ?? null,
+    modalidad: p.modalidad === 'UNICO' ? 'Pago único' : p.modalidad === 'MENSUAL' ? 'En meses' : 'Ambas modalidades',
+    estado: p.estadoProducto === 'ACTIVO' ? 'Activo' : 'Inactivo',
+    descripcion: p.descripcion ?? '',
+    imagenProducto: p.imagenProducto,
+  };
 }
 
-export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
-  productos,
-  onNewProducto,
-  onEditProducto,
-}) => {
+interface StoreProductosListPageProps {
+  idTienda: number;
+  soloConsulta: boolean;
+}
+
+export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({ idTienda, soloConsulta }) => {
+  const [productos, setProductos] = useState<ProductoData[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const [modal, setModal] = useState<{ mode: 'nuevo' | 'editar' | 'detalle'; producto?: ProductoData } | null>(null);
+  const inicioListado = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCargando(true);
+    setError(null);
+    listarProductos(idTienda, false, controller.signal).then(data => {
+      if (!controller.signal.aborted) setProductos(data.map(convertirProducto));
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(obtenerMensajeError(e));
+    }).finally(() => {
+      if (!controller.signal.aborted) setCargando(false);
+    });
+    return () => controller.abort();
+  }, [idTienda, recarga]);
+
+  const prepararSolicitud = (producto: ProductoData): ProductoRequest => {
+    const unidad = Object.entries(UNIDADES_PRODUCTO).find(([, etiqueta]) => etiqueta === producto.unidad)?.[0];
+    if (!unidad) throw new Error('Unidad de medida no válida.');
+    return {
+      nombreProducto: producto.nombre.trim(),
+      descripcion: producto.descripcion?.trim() || null,
+      precioContado: producto.precioContado,
+      precioCredito: producto.precioCredito,
+      precioContadoUsd: producto.precioContadoUsd,
+      precioCreditoUsd: producto.precioCreditoUsd,
+      tipoProducto: producto.tipo === 'Producto' ? 'PRODUCTO' : 'SERVICIO',
+      proveedor: producto.tipo === 'Producto' ? producto.proveedor?.trim() || null : null,
+      marca: producto.tipo === 'Producto' ? producto.marca.trim() || null : null,
+      unidadMedida: unidad,
+      modalidad: producto.modalidad === 'Pago único' ? 'UNICO' : producto.modalidad === 'En meses' ? 'MENSUAL' : 'AMBAS',
+    };
+  };
+
+  const guardarProducto = async (producto: ProductoData, archivo?: File) => {
+    if (soloConsulta) throw new Error('La tienda está inactiva.');
+    const solicitud = prepararSolicitud(producto);
+    const reflejar = (guardado: ProductoData) => {
+      setProductos(prev => prev.some(p => p.id === guardado.id)
+        ? prev.map(p => p.id === guardado.id ? guardado : p)
+        : [guardado, ...prev]);
+    };
+
+    if (producto.id === undefined) {
+      if (!archivo) throw new Error('Selecciona una imagen.');
+      reflejar(convertirProducto(await registrarProducto(idTienda, solicitud, archivo)));
+      setPagina(1);
+      return;
+    }
+
+    const anterior = productos.find(p => p.id === producto.id);
+    if (!anterior) throw new Error('No se encontró el producto en el catálogo.');
+    let guardado = anterior;
+    const cambioDatos = !!archivo || JSON.stringify(solicitud) !== JSON.stringify(prepararSolicitud(anterior));
+    if (cambioDatos) {
+      if (!archivo && !anterior.imagenProducto) throw new Error('Selecciona una imagen para guardar los cambios de los datos del producto.');
+      guardado = convertirProducto(await actualizarProducto(idTienda, producto.id, solicitud, archivo));
+      reflejar(guardado);
+    }
+
+    if (guardado.estado !== producto.estado) {
+      try {
+        const respuesta = producto.estado === 'Inactivo'
+          ? await desactivarProducto(idTienda, producto.id)
+          : await reactivarProducto(idTienda, producto.id);
+        reflejar(convertirProducto(respuesta));
+      } catch (e) {
+        if (cambioDatos) throw new Error('Los datos se guardaron, pero no se pudo cambiar el estado. ' + obtenerMensajeError(e));
+        throw e;
+      }
+    }
+  };
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [tipoFilter, setTipoFilter] = useState<string>('TODOS');
+  const [tipoFilter, setTipoFilter] = useState('TODOS');
+  const [estadoFiltro, setEstadoFiltro] = useState('TODOS');
+  const [pagina, setPagina] = useState(1);
 
   // Métricas calculadas dinámicamente
   const totalRegistrados = productos.length;
@@ -78,93 +123,100 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
   const countInactivos = productos.filter((p) => p.estado === 'Inactivo').length;
 
   const filtered = productos.filter((p) => {
-    const term = searchTerm.toLowerCase();
-    const matchSearch =
-      p.nombre.toLowerCase().includes(term) ||
-      p.marca.toLowerCase().includes(term) ||
-      (p.proveedor && p.proveedor.toLowerCase().includes(term));
+    const matchSearch = coincideBusqueda(searchTerm, p.nombre, p.marca, p.proveedor);
     const matchTipo = tipoFilter === 'TODOS' || p.tipo === tipoFilter;
-    return matchSearch && matchTipo;
+    return matchSearch && matchTipo && (estadoFiltro === 'TODOS' || p.estado === estadoFiltro);
   });
 
+  const totalPaginas = Math.max(1, Math.ceil(filtered.length / 10));
+  const paginaActual = Math.max(1, Math.min(pagina, totalPaginas));
+
+  const cambiarPagina = (nuevaPagina: number) => {
+    const destino = Math.max(1, Math.min(nuevaPagina, totalPaginas));
+    setPagina(destino);
+    inicioListado.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-[18px]">
       {/* Encabezado y botón Nuevo producto o servicio */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-xl font-bold text-jades-ink tracking-tight">
             Productos y servicios
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-jades-muted mt-1">
             Catálogo de conceptos disponibles para ventas a crédito.
           </p>
         </div>
 
         <button
-          onClick={onNewProducto}
-          className="inline-flex items-center justify-center space-x-2 bg-[#139a6c] hover:bg-[#0f825b] active:bg-[#0c6b4a] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+          disabled={soloConsulta || cargando || !!error}
+          onClick={() => setModal({ mode: 'nuevo' })}
+          className="inline-flex items-center justify-center space-x-2 bg-jades-primary hover:bg-jades-hover active:bg-jades-active text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>Nuevo producto o servicio</span>
         </button>
       </div>
 
+      {soloConsulta && <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">Tienda inactiva: catálogo disponible solo para consulta.</p>}
+      {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error} <button type="button" onClick={() => setRecarga(n => n + 1)} className="font-semibold underline">Reintentar</button></div>}
+      {cargando && <p role="status" className="text-xs text-jades-muted">Cargando productos...</p>}
+
       {/* Tarjeta de Métricas (4 KPIs) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+      <div className="jades-compact-metrics grid grid-cols-2 gap-3 xl:grid-cols-4">
         <div className="p-2 sm:px-4 text-left">
-          <p className="text-[11px] text-slate-400 font-medium">Total registrados</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{totalRegistrados}</p>
+          <p className="text-[11px] text-jades-muted font-medium">Total registrados</p>
+          <p className="text-2xl font-bold text-jades-ink mt-1">{totalRegistrados}</p>
         </div>
 
         <div className="p-2 sm:px-4 text-left">
-          <p className="text-[11px] text-slate-400 font-medium">Productos</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{countProductos}</p>
+          <p className="text-[11px] text-jades-muted font-medium">Productos</p>
+          <p className="text-2xl font-bold text-jades-ink mt-1">{countProductos}</p>
         </div>
 
         <div className="p-2 sm:px-4 text-left">
-          <p className="text-[11px] text-slate-400 font-medium">Servicios</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{countServicios}</p>
+          <p className="text-[11px] text-jades-muted font-medium">Servicios</p>
+          <p className="text-2xl font-bold text-jades-ink mt-1">{countServicios}</p>
         </div>
 
         <div className="p-2 sm:px-4 text-left">
-          <p className="text-[11px] text-slate-400 font-medium">Inactivos</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{countInactivos}</p>
+          <p className="text-[11px] text-jades-muted font-medium">Inactivos</p>
+          <p className="text-2xl font-bold text-jades-ink mt-1">{countInactivos}</p>
         </div>
       </div>
 
       {/* Contenedor de Tabla con Buscador y Filtro */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div ref={inicioListado} className="bg-white rounded-[13px] border border-jades-line overflow-hidden scroll-mt-4">
         {/* Buscador y Dropdown */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="p-4 sm:p-5 border-b border-jades-line flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative w-full min-w-0 sm:max-w-80">
+            <Search className="w-4 h-4 text-jades-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Buscar nombre, marca o proveedor"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#139a6c]"
+              aria-label="Buscar en el catálogo"
+                onChange={(e) => { setSearchTerm(e.target.value); setPagina(1); }}
+              className="w-full pl-10 pr-4 py-2 bg-white border border-jades-line rounded-xl text-xs text-slate-700 placeholder-jades-muted focus:outline-none focus:border-jades-primary"
             />
           </div>
 
-          <div className="relative w-full sm:w-auto">
-            <select
-              value={tipoFilter}
-              onChange={(e) => setTipoFilter(e.target.value)}
-              className="w-full sm:w-44 appearance-none px-3.5 py-2 pr-9 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 font-medium focus:outline-none focus:border-[#139a6c] cursor-pointer"
-            >
-              <option value="TODOS">Todos los tipos</option>
-              <option value="Producto">Producto</option>
-              <option value="Servicio">Servicio</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="grid w-full grid-cols-2 gap-3 sm:ml-auto sm:w-auto sm:flex sm:items-center">
+            <div className="relative min-w-0 sm:w-44">
+              <SelectorFiltro nombre="Tipo de producto o servicio" valor={tipoFilter} opciones={[["TODOS", "Todos los tipos"], ["Producto", "Producto"], ["Servicio", "Servicio"]]} onCambiar={valor => { setTipoFilter(valor); setPagina(1); }}/>
+            </div>
+            <div className="relative min-w-0 sm:w-44">
+              <SelectorFiltro nombre="Estado del producto o servicio" valor={estadoFiltro} opciones={[["TODOS", "Todos los estados"], ["Activo", "Activos"], ["Inactivo", "Inactivos"]]} onCambiar={valor => { setEstadoFiltro(valor); setPagina(1); }}/>
+            </div>
           </div>
         </div>
 
         {/* Tabla */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-jades-subtle border-b border-jades-line text-[10px] font-bold uppercase tracking-wider text-jades-muted">
               <tr>
                 <th className="py-3 px-6">PRODUCTO / SERVICIO</th>
                 <th className="py-3 px-4">TIPO</th>
@@ -177,44 +229,46 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
                 <th className="py-3 px-6 text-right"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filtered.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/60 transition">
+            <tbody className="divide-y divide-jades-line text-slate-700">
+              {filtered.slice((paginaActual - 1) * 10, paginaActual * 10).map((item) => (
+                <tr key={item.id} className="hover:bg-jades-subtle transition">
                   {/* Nombre con icono representativo */}
-                  <td className="py-4 px-6 font-bold text-slate-900">
+                  <td className="py-4 px-6 font-bold text-jades-ink">
                     <div className="flex items-center space-x-3">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100/50">
+                      {item.id !== undefined && item.imagenProducto ? <ImagenProducto idTienda={idTienda} idProducto={item.id} imagen={item.imagenProducto} nombre={item.nombre} className="w-9 h-9 rounded-xl object-cover shrink-0" /> : <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100/50">
                         {item.tipo === 'Producto' ? (
                           <Package className="w-4 h-4" />
                         ) : (
                           <ExternalLink className="w-4 h-4" />
                         )}
-                      </div>
-                      <span className="font-bold text-slate-900">{item.nombre}</span>
+                      </div>}
+                      <span className="font-bold text-jades-ink">{item.nombre}</span>
                     </div>
                   </td>
 
                   {/* Tipo */}
-                  <td className="py-4 px-4 text-slate-600 font-normal">{item.tipo}</td>
+                  <td className="py-4 px-4 text-jades-muted font-normal">{item.tipo}</td>
 
                   {/* Marca */}
-                  <td className="py-4 px-4 text-slate-600 font-normal">{item.marca}</td>
+                  <td className="py-4 px-4 text-jades-muted font-normal">{item.marca}</td>
 
                   {/* Unidad */}
-                  <td className="py-4 px-4 text-slate-600 font-normal">{item.unidad}</td>
+                  <td className="py-4 px-4 text-jades-muted font-normal">{item.unidad}</td>
 
                   {/* Contado */}
                   <td className="py-4 px-4 text-slate-700 font-medium">
                     S/ {item.precioContado.toFixed(2)}
+                    {item.precioContadoUsd != null && <span className="block text-jades-muted">US$ {item.precioContadoUsd.toFixed(2)}</span>}
                   </td>
 
                   {/* Crédito */}
                   <td className="py-4 px-4 text-slate-700 font-medium">
                     S/ {item.precioCredito.toFixed(2)}
+                    {item.precioCreditoUsd != null && <span className="block text-jades-muted">US$ {item.precioCreditoUsd.toFixed(2)}</span>}
                   </td>
 
                   {/* Modalidad */}
-                  <td className="py-4 px-4 text-slate-600 font-normal">
+                  <td className="py-4 px-4 text-jades-muted font-normal">
                     {item.modalidad === 'Ambas modalidades' ? 'Ambas' : item.modalidad}
                   </td>
 
@@ -224,7 +278,7 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                         item.estado === 'Activo'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          : 'bg-slate-100 text-jades-muted border border-jades-line'
                       }`}
                     >
                       • {item.estado}
@@ -234,18 +288,19 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
                   {/* Botón Editar */}
                   <td className="py-4 px-6 text-right">
                     <button
-                      onClick={() => onEditProducto(item)}
-                      className="px-4 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition cursor-pointer"
+                      type="button"
+                      onClick={() => setModal({ mode: soloConsulta ? 'detalle' : 'editar', producto: item })}
+                      className="px-4 py-1.5 border border-jades-line text-slate-700 hover:bg-jades-subtle text-xs font-semibold rounded-xl transition cursor-pointer"
                     >
-                      Editar
+                      {soloConsulta ? 'Ver detalle' : 'Editar'}
                     </button>
                   </td>
                 </tr>
               ))}
 
-              {filtered.length === 0 && (
+              {!cargando && !error && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400 text-xs">
+                  <td colSpan={9} className="py-12 text-center text-jades-muted text-xs">
                     No se encontraron productos o servicios que coincidan con la búsqueda.
                   </td>
                 </tr>
@@ -253,7 +308,9 @@ export const StoreProductosListPage: React.FC<StoreProductosListPageProps> = ({
             </tbody>
           </table>
         </div>
+        <Paginacion total={filtered.length} pagina={paginaActual} onCambiar={cambiarPagina} etiqueta="resultados" />
       </div>
+      {modal && (!soloConsulta || modal.mode === 'detalle') && <ProductoModal isOpen mode={modal.mode} initialData={modal.producto} idTienda={idTienda} onClose={() => setModal(null)} onSave={guardarProducto} />}
     </div>
   );
 };

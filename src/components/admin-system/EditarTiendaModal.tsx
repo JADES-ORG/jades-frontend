@@ -1,298 +1,166 @@
-import React, { useState, useEffect } from 'react';
-import { X, Info } from 'lucide-react';
-
-export interface TiendaData {
-  id: number;
-  nombreComercial: string;
-  razonSocial: string;
-  giro: string;
-  telefono: string;
-  direccion: string;
-  correo: string;
-  estado: 'Activo' | 'Inactivo';
-  documento: string;
-  adminNombre: string;
-  adminCorreo: string;
-  adminTelefono: string;
-}
+import { ModalShell, cuerpoModal } from '../store-admin/ModalShell';
+import { AyudaCampo } from '../shared/AyudaCampo';
+import { ConfirmarEstado } from '../shared/ConfirmarEstado';
+import React, { useEffect, useState } from 'react';
+import { actualizarTienda, consultarTienda, desactivarTienda, reactivarTienda } from '../../api/tiendas';
+import { obtenerMensajeError } from '../../api/errores';
+import type { ActualizarTiendaRequest, TiendaDetalleResponse } from '../../types/tiendas';
 
 interface EditarTiendaModalProps {
   isOpen: boolean;
-  tienda: TiendaData | null;
+  tienda: TiendaDetalleResponse;
   onClose: () => void;
-  onSave: (tiendaActualizada: TiendaData) => void;
+  onSave: (tiendaActualizada: TiendaDetalleResponse, mensaje: string) => void;
 }
 
-export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({
-  isOpen,
-  tienda,
-  onClose,
-  onSave,
-}) => {
-  const [formData, setFormData] = useState<TiendaData | null>(null);
-  const [nuevaContrasena, setNuevaContrasena] = useState('');
+function datosFormulario(t: TiendaDetalleResponse): ActualizarTiendaRequest {
+  return {
+    nombreTienda: t.nombreTienda, razonSocial: t.razonSocial, documentoTienda: t.documentoTienda,
+    giroDeNegocio: t.giroDeNegocio, direccion: t.direccion, telefonoTienda: t.telefonoTienda, correoTienda: t.correoTienda,
+  };
+}
+
+export const EditarTiendaModal: React.FC<EditarTiendaModalProps> = ({ isOpen, tienda, onClose, onSave }) => {
+  const [detalle, setDetalle] = useState(tienda);
+  const [formulario, setFormulario] = useState(() => datosFormulario(tienda));
+  const [cargando, setCargando] = useState(true);
+  const [confirmar, setConfirmar] = useState(false);
+  const [estado, setEstado] = useState(tienda.estadoTienda);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const [consultado, setConsultado] = useState(false);
 
   useEffect(() => {
-    if (tienda) {
-      setFormData({ ...tienda });
-      setNuevaContrasena('');
-    }
-  }, [tienda]);
+    const controller = new AbortController();
+    setCargando(true);
+    setConsultado(false);
+    setError(null);
+    consultarTienda(tienda.idTienda, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      setDetalle(data);
+      setFormulario(datosFormulario(data));
+      setEstado(data.estadoTienda);
+      setConsultado(true);
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(obtenerMensajeError(e));
+    }).finally(() => {
+      if (!controller.signal.aborted) setCargando(false);
+    });
+    return () => controller.abort();
+  }, [tienda.idTienda, recarga]);
 
-  if (!isOpen || !formData) return null;
+  if (!isOpen) return null;
+  const activa = detalle.estadoTienda === 'ACTIVO';
+  const bloqueado = guardando || cargando || !consultado;
+  const cambiar = (campo: keyof ActualizarTiendaRequest, valor: string) => setFormulario(prev => ({ ...prev, [campo]: valor }));
+  const estadoModificado = estado !== detalle.estadoTienda;
+  const datosValidos = () => {
+    if (!formulario.nombreTienda.trim() || !formulario.razonSocial.trim() || !formulario.giroDeNegocio.trim() ||
+        !formulario.direccion.trim() || !/^\d{11}$/.test(formulario.documentoTienda.trim())) {
+      setError('Completa los datos obligatorios y el RUC de 11 dígitos.');
+      return false;
+    }
+    return true;
+  };
+
+  const guardar = async () => {
+    if (bloqueado || (!activa && !estadoModificado)) return;
+    setError(null);
+    setGuardando(true);
+    let actualizada = detalle;
+    let datosGuardados = false;
+    try {
+      if (activa) {
+        const solicitud = {
+          nombreTienda: formulario.nombreTienda.trim(), razonSocial: formulario.razonSocial.trim(),
+          documentoTienda: formulario.documentoTienda.trim(), giroDeNegocio: formulario.giroDeNegocio.trim(),
+          direccion: formulario.direccion.trim(), telefonoTienda: formulario.telefonoTienda?.trim() || null,
+          correoTienda: formulario.correoTienda?.trim() || null,
+        };
+        const anteriores = datosFormulario(detalle);
+        if (Object.keys(solicitud).some(k => solicitud[k as keyof ActualizarTiendaRequest] !== anteriores[k as keyof ActualizarTiendaRequest])) {
+          actualizada = await actualizarTienda(detalle.idTienda, solicitud);
+          datosGuardados = true;
+          setDetalle(actualizada);
+          setFormulario(datosFormulario(actualizada));
+        }
+      }
+      if (estadoModificado) {
+        const resultado = estado === 'INACTIVO' ? await desactivarTienda(detalle.idTienda) : await reactivarTienda(detalle.idTienda);
+        actualizada = { ...actualizada, estadoTienda: resultado.estadoTienda };
+      }
+      onSave(actualizada, estadoModificado ? (estado === 'INACTIVO' ? 'Tienda desactivada correctamente.' : 'Tienda reactivada correctamente.') : 'Datos de la tienda actualizados correctamente.');
+      onClose();
+    } catch (e) {
+      const mensaje = obtenerMensajeError(e);
+      if (datosGuardados) onSave(actualizada, 'Datos de la tienda actualizados correctamente.');
+      setError(datosGuardados ? 'Los datos se guardaron, pero no se pudo cambiar el estado. ' + mensaje : mensaje);
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
-    onClose();
+    if (bloqueado || (!activa && !estadoModificado)) return;
+    setError(null);
+    if (activa && !datosValidos()) return;
+    if (estadoModificado) setConfirmar(true);
+    else void guardar();
   };
 
+  const campos: { campo: keyof ActualizarTiendaRequest; etiqueta: string; ayuda: string; max: number; required?: boolean; tipo?: string }[] = [
+    { campo: 'nombreTienda', etiqueta: 'Nombre comercial', ayuda: 'Nombre con el que se identifica el negocio.', max: 120, required: true },
+    { campo: 'documentoTienda', etiqueta: 'RUC', ayuda: 'Ingresa el RUC de 11 dígitos del titular o empresa. Puede compartirse entre establecimientos del mismo contribuyente.', max: 11, required: true },
+    { campo: 'razonSocial', etiqueta: 'Razón social o responsable', ayuda: 'Nombre legal del negocio o de su responsable.', max: 150, required: true },
+    { campo: 'giroDeNegocio', etiqueta: 'Giro de negocio', ayuda: 'Actividad principal del establecimiento. Por ejemplo: bodega, librería o ferretería.', max: 50, required: true },
+    { campo: 'direccion', etiqueta: 'Dirección', ayuda: 'Ubicación del establecimiento.', max: 200, required: true },
+    { campo: 'telefonoTienda', etiqueta: 'Teléfono del negocio', ayuda: 'Número de contacto de la tienda.', max: 15 },
+    { campo: 'correoTienda', etiqueta: 'Correo del negocio', ayuda: 'Correo de contacto del establecimiento.', max: 150, tipo: 'email' },
+  ];
+
+  if (confirmar) return <ConfirmarEstado titulo={activa ? 'Desactivar tienda' : 'Reactivar tienda'}
+    descripcion={activa ? `${detalle.nombreTienda} seguirá disponible para consultas y cobros pendientes.` : `${detalle.nombreTienda} volverá a permitir nuevas ventas y modificaciones.`}
+    accion={activa ? 'Desactivar' : 'Reactivar'} guardando={guardando} error={error}
+    onCancelar={() => { setError(null); setConfirmar(false); }} onConfirmar={() => void guardar()} />;
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full border border-slate-100 my-8 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header Modal */}
-        <div className="p-6 sm:p-8 border-b border-slate-100 flex items-start justify-between">
-          <div>
-            <h3 className="text-xl font-bold text-slate-900 tracking-tight">
-              Editar tienda
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Actualiza los datos generales y del administrador asignado.
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-50 transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Formulario */}
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6 max-h-[75vh] overflow-y-auto">
-          {/* SECCIÓN 1: DATOS DE LA TIENDA */}
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
-              DATOS DE LA TIENDA
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nombre comercial
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.nombreComercial}
-                  onChange={(e) => setFormData({ ...formData, nombreComercial: e.target.value })}
-                  placeholder="Bodega San Blas"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Nombre con el que se identifica el negocio.</p>
+    <ModalShell titulo="Editar tienda" descripcion="Datos generales, administradores del negocio asignados y estado." onClose={onClose} bloqueado={guardando} ancho="normal">
+      <form onSubmit={handleSubmit} className={cuerpoModal}>
+          {cargando && <p role="status" className="text-xs text-jades-muted">Consultando tienda...</p>}
+          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error} {!consultado && <button type="button" onClick={() => setRecarga(n => n + 1)} className="underline font-semibold">Reintentar</button>}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {campos.map(({ campo, etiqueta, ayuda, max, required, tipo }) => (
+              <div key={campo}>
+                <div className="flex items-baseline gap-1"><label htmlFor={campo} className="text-sm font-semibold">{etiqueta}{required && <span className="text-jades-primary"> *</span>}</label><AyudaCampo etiqueta={etiqueta} texto={ayuda} /></div>
+                <input id={campo} type={tipo || 'text'} disabled={bloqueado || !activa} required={required} maxLength={max} pattern={campo === 'documentoTienda' ? '[0-9]{11}' : undefined} inputMode={campo === 'documentoTienda' ? 'numeric' : undefined}
+                  value={formulario[campo] ?? ''} onChange={e => cambiar(campo, e.target.value)} className="mt-1 w-full px-3.5 min-h-11 py-2 text-sm bg-white border border-jades-line rounded-xl focus:border-jades-primary outline-none disabled:bg-jades-subtle disabled:text-jades-muted" />
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Razón social o responsable
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.razonSocial}
-                  onChange={(e) => setFormData({ ...formData, razonSocial: e.target.value })}
-                  placeholder="Luis Alvarez"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Responsable legal o razón social.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Tipo / giro del negocio
-                </label>
-                <select
-                  value={formData.giro}
-                  onChange={(e) => setFormData({ ...formData, giro: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none cursor-pointer"
-                >
-                  <option value="Bodega">Bodega</option>
-                  <option value="Panadería">Panadería</option>
-                  <option value="Carnicería">Carnicería</option>
-                  <option value="Peluquería">Peluquería</option>
-                  <option value="Farmacia">Farmacia</option>
-                  <option value="Minimarket">Minimarket</option>
-                  <option value="Otro">Otro</option>
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">Selecciona el giro principal del establecimiento.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Teléfono
-                </label>
-                <input
-                  type="text"
-                  value={formData.telefono}
-                  onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
-                  placeholder="987 654 321"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Número de contacto de la tienda.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Dirección
-                </label>
-                <input
-                  type="text"
-                  value={formData.direccion}
-                  onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
-                  placeholder="Cusco, Perú"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Ubicación del establecimiento.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Correo
-                </label>
-                <input
-                  type="email"
-                  value={formData.correo}
-                  onChange={(e) => setFormData({ ...formData, correo: e.target.value })}
-                  placeholder="contacto@ejemplo.com"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Correo de contacto del negocio.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Estado
-                </label>
-                <select
-                  value={formData.estado}
-                  onChange={(e) => setFormData({ ...formData, estado: e.target.value as 'Activo' | 'Inactivo' })}
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none cursor-pointer"
-                >
-                  <option value="Activo">Activo</option>
-                  <option value="Inactivo">Inactivo</option>
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">Inactivo impide nuevas operaciones; conserva el historial.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Documento del negocio
-                </label>
-                <input
-                  type="text"
-                  value={formData.documento}
-                  onChange={(e) => setFormData({ ...formData, documento: e.target.value })}
-                  placeholder="Ingresa el documento"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Número tributario o identificación del establecimiento.</p>
-              </div>
+            ))}
+            <div>
+              <div className="flex items-baseline gap-1"><label htmlFor="estadoTienda" className="text-sm font-semibold">Estado actual</label><AyudaCampo etiqueta="Estado actual" texto="Cambia el estado y guarda para confirmar. Inactivo impide nuevas ventas y modificaciones, pero conserva las consultas y cobranzas."/></div>
+              <select id="estadoTienda" value={estado} disabled={bloqueado} onChange={e => setEstado(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-jades-line bg-white px-3.5 py-2 text-sm text-jades-ink outline-none focus:border-jades-primary disabled:bg-jades-subtle disabled:text-jades-muted">
+                <option value="ACTIVO">Activo</option>
+                <option value="INACTIVO">Inactivo</option>
+              </select>
             </div>
           </div>
-
-          {/* SECCIÓN 2: ADMINISTRADOR DEL NEGOCIO */}
-          <div className="pt-4 border-t border-slate-100">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
-              ADMINISTRADOR DEL NEGOCIO
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nombre completo
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.adminNombre}
-                  onChange={(e) => setFormData({ ...formData, adminNombre: e.target.value })}
-                  placeholder="Luis Alvarez"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Persona que administrará esta tienda.</p>
+          <div className="border-t border-jades-line pt-4 space-y-3">
+            <h4 className="text-[11px] font-bold uppercase text-jades-muted">Administradores del negocio asignados</h4>
+            {detalle.administradores.length ? detalle.administradores.map(a => (
+              <div key={a.idUsuario} className="rounded-xl border border-jades-line p-3 text-xs">
+                <p className="font-semibold text-jades-ink">{a.nombreUsuario} · {a.activo ? 'Activo' : 'Inactivo'}</p>
+                <p className="text-jades-muted">{a.correoUsuario} · {a.telefonoUsuario || 'Sin teléfono'}</p>
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Correo de acceso
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={formData.adminCorreo}
-                  onChange={(e) => setFormData({ ...formData, adminCorreo: e.target.value })}
-                  placeholder="luis@ejemplo.com"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Usuario asignado a esta tienda.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nueva contraseña (opcional)
-                </label>
-                <input
-                  type="password"
-                  value={nuevaContrasena}
-                  onChange={(e) => setNuevaContrasena(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Déjalo vacío para mantener la contraseña actual.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Teléfono del administrador
-                </label>
-                <input
-                  type="text"
-                  value={formData.adminTelefono}
-                  onChange={(e) => setFormData({ ...formData, adminTelefono: e.target.value })}
-                  placeholder="987 654 321"
-                  className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#139a6c] focus:ring-1 focus:ring-[#139a6c] outline-none"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Contacto del responsable de la cuenta.</p>
-              </div>
-            </div>
+            )) : <p className="text-xs text-jades-muted">No hay administradores del negocio vinculados.</p>}
+            <p className="text-xs text-jades-muted">Las credenciales y los datos de las cuentas del negocio no se modifican desde este formulario.</p>
           </div>
-
-          {/* Banner de Info */}
-          <div className="bg-emerald-50/70 border border-emerald-200/60 rounded-2xl p-3.5 flex items-center space-x-3 text-emerald-800">
-            <Info className="w-4 h-4 text-[#139a6c] shrink-0" />
-            <p className="text-xs font-medium">
-              Las credenciales iniciales se entregan únicamente al administrador asignado.
-            </p>
-          </div>
-
-          {/* Footer de Acciones */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-[#139a6c] hover:bg-[#0f825b] active:bg-[#0c6b4a] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
-            >
-              Guardar tienda
-            </button>
+          <div className="pt-4 border-t border-jades-line flex flex-wrap justify-end gap-3">
+            <button type="button" disabled={guardando} onClick={onClose} className="min-h-11 px-5 py-2 border border-jades-line rounded-xl text-sm font-semibold">Cancelar</button>
+            <button type="submit" disabled={bloqueado || (!activa && !estadoModificado)} className="min-h-11 px-5 py-2 rounded-xl text-white bg-jades-primary text-xs font-semibold disabled:opacity-50">{guardando ? 'Guardando...' : 'Guardar cambios'}</button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

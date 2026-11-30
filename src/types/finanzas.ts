@@ -1,3 +1,4 @@
+import type { CondicionCrediticiaResponse } from './clientes';
 import type { DetalleVentaResponse } from './ventas';
 
 export type Moneda = 'PEN' | 'USD';
@@ -21,7 +22,20 @@ export interface CuotaCronograma {
   totalPagado: number | null;
 }
 
+export interface TasasPactadasResponse {
+  tipo: string | null;
+  valor: number | null;
+  periodo: string | null;
+  capitalizacion: string | null;
+  tipoMora: string | null;
+  valorMora: number | null;
+  periodoMora: string | null;
+  capitalizacionMora: string | null;
+  tasaMoraDiaria: number | null;
+}
+
 export interface CronogramaResponse {
+  tasasPactadas?: TasasPactadasResponse | null;
   idCredito: number | null;
   codigoCredito: string | null;
   idVenta: number | null;
@@ -94,6 +108,7 @@ export interface ListadoCorteResponse {
 
 /** HU-11: obligación de pago único ya registrada. */
 export interface PagoUnicoResponse {
+  tasasPactadas?: TasasPactadasResponse | null;
   idVenta: number;
   idCredito: number;
   idCuota: number;
@@ -165,12 +180,26 @@ export interface PagoCuentaCorriente {
   detalles: DetalleVentaResponse[];
 }
 
+export interface TiendaClienteResponse {
+  idTienda: number;
+  idCliente: number;
+  nombreTienda: string;
+  estadoTienda: string;
+  estadoCliente: string;
+  monedaCredito: Moneda | null;
+  capitalPendiente: number;
+  totalPendiente: number;
+  cuotasPendientes: number;
+  cuotasVencidas: number;
+}
+
 export interface CuentaCorrienteResponse {
   idCliente: number;
   nombreCliente: string;
   documentoCliente: string;
   idTienda: number;
   comercio: string;
+  condicionCrediticia?: CondicionCrediticiaResponse | null;
   compras: CompraCuentaCorriente[];
   obligaciones: ObligacionCuentaCorriente[];
   pagos: PagoCuentaCorriente[];
@@ -259,6 +288,7 @@ export interface CorteResponse {
   fechaLimitePago: string | null;
   calendariosMultiples: boolean;
   calendarioIncompleto: boolean;
+  cierres?: { fechaCorte: string; fechaGeneracion: string | null }[];
   moneda: Moneda;
   resumen: {
     totalComprasCiclo: number;

@@ -1,141 +1,350 @@
+import { coincideBusqueda } from '../../features/busqueda';
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
 import React, { useEffect, useState } from 'react';
-import { Search, ChevronDown, ChevronRight } from 'lucide-react';
-import { listarClientes } from '../../api/clientes';
+import { Search, ChevronRight, Plus, ArrowDown, ArrowUp, ChevronsUpDown, Users, UserCheck, UserMinus, Wallet } from 'lucide-react';
+import { consultarCondicionCrediticia, consultarCuentaCorriente, listarClientes } from '../../api/clientes';
 import { obtenerMensajeError } from '../../api/errores';
-import type { ClienteResponse } from '../../types/clientes';
+import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
+import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
+import { dinero, enLotes, iniciales, resumirDeuda, type ResumenDeuda } from '../../features/clientes/model';
+import { pendientes } from '../../features/client-portal/model';
 
-// Tipo legado utilizado por el modal de registro aún no integrado.
-export interface ClienteStoreItem {
-  id: number;
-  nombre: string;
-  avatar: string;
-  dni: string;
-  deudaActual: number;
-  creditoDisponible: number;
-  estado: 'Al día' | 'Por vencer' | 'En mora' | 'Sin deuda';
+const POR_PAGINA = 10;
+const PETICIONES_SIMULTANEAS = 4;
+
+/** Datos financieros de cada cliente. `undefined` = cargando; `null` = no disponible. */
+interface Finanzas {
+    condicion: CondicionCrediticiaResponse | null;
+    deuda: ResumenDeuda | null;
+    cuotasPendientes: number | null;
+    errorCuenta: string | null;
 }
 
+type Filtro = 'TODOS' | 'ACTIVOS' | 'INACTIVOS';
+type OrdenDeuda = 'desc' | 'asc' | null;
 
 interface StoreClientesListPageProps {
-  idTienda: number;
+    idTienda: number;
+    busqueda: string;
+    onBuscar: (valor: string) => void;
+    onSelectCliente: (idCliente: number) => void;
+    onNewClient: () => void;
+    soloConsulta?: boolean;
 }
 
-export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({ idTienda }) => {
-  const [clientes, setClientes] = useState<ClienteResponse[]>([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [estadoFilter, setEstadoFilter] = useState('TODOS');
-  const [seleccionado, setSeleccionado] = useState<ClienteResponse | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [recarga, setRecarga] = useState(0);
+export const StoreClientesListPage: React.FC<StoreClientesListPageProps> = ({
+                                                                                idTienda,
+                                                                                busqueda,
+                                                                                onBuscar,
+                                                                                onSelectCliente,
+                                                                                onNewClient,
+                                                                                soloConsulta = false,
+                                                                            }) => {
+    const [clientes, setClientes] = useState<ClienteResponse[]>([]);
+    const [finanzas, setFinanzas] = useState<Record<number, Finanzas>>({});
+    const [cargando, setCargando] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [recarga, setRecarga] = useState(0);
+    const [filtro, setFiltro] = useState<Filtro>('TODOS');
+    const [pagina, setPagina] = useState(1);
+    const [ordenDeuda, setOrdenDeuda] = useState<OrdenDeuda>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listarClientes(idTienda, false, controller.signal).then(resultado => {
-      if (controller.signal.aborted) return;
-      setClientes(resultado);
-      setCargando(false);
-    }).catch((err: unknown) => {
-      if (controller.signal.aborted) return;
-      setError(obtenerMensajeError(err));
-      setCargando(false);
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        listarClientes(idTienda, false, signal)
+            .then(async (lista) => {
+                if (signal.aborted) return;
+                setClientes(lista);
+                setFinanzas({});
+                setCargando(false);
+                // La deuda y el crédito de cada cliente se completan a medida que llegan.
+                await enLotes(lista, PETICIONES_SIMULTANEAS, async (cliente) => {
+                    if (signal.aborted) return;
+                    const [condicion, cuenta] = await Promise.allSettled([
+                        consultarCondicionCrediticia(idTienda, cliente.id, signal),
+                        consultarCuentaCorriente(cliente.id, signal),
+                    ]);
+                    if (signal.aborted) return;
+                    setFinanzas((previo) => ({
+                        ...previo,
+                        [cliente.id]: {
+                            condicion: condicion.status === 'fulfilled' ? condicion.value : null,
+                            deuda: cuenta.status === 'fulfilled' ? resumirDeuda(cuenta.value) : null,
+                            cuotasPendientes: cuenta.status === 'fulfilled' ? pendientes(cuenta.value).length : null,
+                            errorCuenta: cuenta.status === 'rejected' ? obtenerMensajeError(cuenta.reason) : null,
+                        },
+                    }));
+                });
+            })
+            .catch((err: unknown) => {
+                if (signal.aborted) return;
+                setError(obtenerMensajeError(err));
+                setCargando(false);
+            });
+        return () => controller.abort();
+    }, [idTienda, recarga]);
+
+    const activos = clientes.filter(c => c.estadoCliente === 'ACTIVO');
+    const inactivos = clientes.filter(c => c.estadoCliente === 'INACTIVO');
+    const completos = clientes.every(c => finanzas[c.id] !== undefined);
+    const cuentasFallidas = clientes.filter(c => finanzas[c.id]?.errorCuenta);
+    const clientesConDeuda = clientes.filter(c => (finanzas[c.id]?.deuda?.deudaActual ?? 0) > 0).length;
+    const metrica = (valor: number) => cargando || error ? '—' : String(valor);
+    const metricaDeuda = cargando || error ? '—' : !completos ? '…' : cuentasFallidas.length ? '—' : String(clientesConDeuda);
+
+    const actualizarListado = () => {
+        setError(null);
+        setCargando(true);
+        setPagina(1);
+        setRecarga(n => n + 1);
+    };
+
+    const filtrados = clientes.filter((c) => {
+        const coincide = coincideBusqueda(busqueda, c.nombreCliente, c.dniCliente);
+        if (!coincide) return false;
+        if (filtro === 'ACTIVOS') return c.estadoCliente === 'ACTIVO';
+        if (filtro === 'INACTIVOS') return c.estadoCliente === 'INACTIVO';
+        return true;
     });
-    return () => controller.abort();
-  }, [idTienda, recarga]);
+    const esperandoFinanzas = ordenDeuda !== null && filtrados.some(c => finanzas[c.id] === undefined);
+    const ordenados = ordenDeuda === null ? filtrados : [...filtrados].sort((a, b) => {
+        const datosA = finanzas[a.id];
+        const datosB = finanzas[b.id];
+        const deudaA = datosA?.deuda;
+        const deudaB = datosB?.deuda;
+        if (!deudaA || !deudaB) {
+            return deudaA ? -1 : deudaB ? 1 : a.id - b.id;
+        }
+        const monedaA = deudaA.moneda ?? datosA?.condicion?.monedaCredito ?? 'PEN';
+        const monedaB = deudaB.moneda ?? datosB?.condicion?.monedaCredito ?? 'PEN';
+        if (monedaA !== monedaB) return monedaA.localeCompare(monedaB);
+        const diferencia = ordenDeuda === 'desc'
+            ? deudaB.deudaActual - deudaA.deudaActual
+            : deudaA.deudaActual - deudaB.deudaActual;
+        return diferencia || a.id - b.id;
+    });
+    const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+    const paginaActual = Math.min(pagina, totalPaginas);
+    const inicio = (paginaActual - 1) * POR_PAGINA;
+    const visibles = ordenados.slice(inicio, inicio + POR_PAGINA);
 
-  const termino = searchTerm.trim().toLocaleLowerCase('es-PE');
-  const filtrados = clientes.filter(cliente =>
-    (cliente.dniCliente.includes(termino) || cliente.nombreCliente.toLocaleLowerCase('es-PE').includes(termino)) &&
-    (estadoFilter === 'TODOS' || cliente.estadoCliente === estadoFilter)
-  );
-  const activos = clientes.filter(cliente => cliente.estadoCliente === 'ACTIVO').length;
-  const inactivos = clientes.filter(cliente => cliente.estadoCliente === 'INACTIVO').length;
+    return (
+        <div className="space-y-[18px]">
+            {/* Encabezado y botón Nuevo cliente */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h2 className="text-xl font-bold text-jades-ink tracking-tight">Clientes</h2>
+                    <p className="text-xs text-jades-muted mt-1">Gestiona límites, condiciones y deudas de tus clientes.</p>
+                </div>
+                {!soloConsulta && (
+                    <button
+                        type="button"
+                        onClick={onNewClient}
+                        className="inline-flex items-center justify-center space-x-2 bg-jades-primary hover:bg-jades-hover active:bg-jades-active text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+                    >
+                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                        <span>Nuevo cliente</span>
+                    </button>
+                )}
+            </div>
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900 tracking-tight">Clientes</h2>
-        <p className="text-xs text-slate-500 mt-1">Consulta los clientes registrados en la tienda seleccionada.</p>
-      </div>
+            {/* Resumen */}
+            <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                    { etiqueta: 'Total de clientes', valor: metrica(clientes.length), icono: Users, tono: 'bg-jades-soft text-jades-primary' },
+                    { etiqueta: 'Clientes activos', valor: metrica(activos.length), icono: UserCheck, tono: 'bg-jades-soft text-jades-primary' },
+                    { etiqueta: 'Clientes inactivos', valor: metrica(inactivos.length), icono: UserMinus, tono: 'bg-jades-subtle text-jades-muted' },
+                    { etiqueta: 'Clientes con deuda', valor: metricaDeuda, icono: Wallet, tono: 'bg-jades-warning-bg text-jades-warning' },
+                ].map(({ etiqueta, valor, icono: Icono, tono }) => (
+                    <div key={etiqueta} className="flex min-h-[110px] min-w-0 items-start gap-3 rounded-xl border border-jades-line bg-white p-4">
+                        <span className={'grid size-11 shrink-0 place-items-center rounded-xl ' + tono}>
+                            <Icono aria-hidden="true" className="size-5"/>
+                        </span>
+                        <div className="min-w-0">
+                            <p className="text-sm font-medium text-jades-muted">{etiqueta}</p>
+                            <p className="mt-1 break-words text-2xl font-bold tabular-nums text-jades-ink">{valor}</p>
+                        </div>
+                    </div>
+                ))}
+            </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs grid grid-cols-1 sm:grid-cols-3 sm:divide-x divide-slate-100">
-        {[['Clientes registrados', clientes.length], ['Clientes activos', activos], ['Clientes inactivos', inactivos]].map(([etiqueta, valor]) => (
-          <div key={etiqueta} className="p-2 sm:px-4">
-            <p className="text-[11px] text-slate-400 font-medium">{etiqueta}</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">{cargando || error ? '—' : valor}</p>
-          </div>
-        ))}
-      </div>
+            {/* Tabla con buscador y filtro */}
+            <div className="bg-white rounded-[13px] border border-jades-line overflow-hidden">
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="relative sm:w-72">
+                        <Search className="w-4 h-4 text-jades-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="search"
+                            aria-label="Buscar por nombre o DNI"
+                            value={busqueda}
+                            onChange={(e) => {
+                                onBuscar(e.target.value);
+                                setPagina(1);
+                            }}
+                            placeholder="Buscar por nombre o DNI"
+                            className="w-full pl-10 pr-4 py-2.5 text-xs bg-white border border-jades-line rounded-xl text-jades-ink placeholder-jades-muted focus:outline-none focus:border-jades-primary"
+                        />
+                    </div>
+                    <div className="relative w-full sm:w-48">
+                        <SelectorFiltro<Filtro> nombre="Estado del cliente" valor={filtro} opciones={[["TODOS", "Todos los clientes"], ["ACTIVOS", "Activos"], ["INACTIVOS", "Inactivos"]]} onCambiar={valor => { setFiltro(valor); setPagina(1); }}/>
+                    </div>
+                </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input type="search" aria-label="Buscar cliente por nombre o DNI" value={searchTerm}
-            onChange={e => { setSearchTerm(e.target.value); setSeleccionado(null); }}
-            placeholder="Buscar por nombre o DNI"
-            className="w-full pl-10 pr-4 py-2.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#139a6c]" />
-        </div>
-        <div className="relative sm:w-48">
-          <select aria-label="Filtrar por estado" value={estadoFilter} onChange={e => { setEstadoFilter(e.target.value); setSeleccionado(null); }}
-            className="w-full appearance-none px-4 py-2.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:border-[#139a6c] pr-8">
-            <option value="TODOS">Todos los estados</option>
-            <option value="ACTIVO">Activos</option>
-            <option value="INACTIVO">Inactivos</option>
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-      </div>
+                {ordenDeuda !== null && !cargando && !error && !esperandoFinanzas && (
+                    <p role="status" className="px-4 pb-3 text-xs text-jades-muted">
+                        Deuda {ordenDeuda === 'desc' ? 'de mayor a menor' : 'de menor a mayor'} por moneda (soles y dólares por separado).
+                    </p>
+                )}
 
-      {cargando ? <p role="status" className="p-5 bg-white rounded-2xl border border-slate-200 text-sm text-slate-500">Cargando clientes...</p>
-      : error ? <div role="alert" className="p-5 bg-white rounded-2xl border border-red-200 text-sm text-red-700 space-y-3">
-          <p>{error}</p>
-          <button type="button" className="font-semibold text-[#139a6c]" onClick={() => {
-            setError(null); setCargando(true); setSeleccionado(null); setRecarga(n => n + 1);
-          }}>Reintentar</button>
+                {!cargando && !error && cuentasFallidas.length > 0 && (
+                    <div role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        No se pudo consultar la deuda de {cuentasFallidas.length} cliente(s). Los clientes siguen visibles, pero sus importes no están disponibles.
+                        <button type="button" onClick={actualizarListado} className="ml-2 font-semibold underline">Reintentar</button>
+                    </div>
+                )}
+                {cargando ? (
+                    <p role="status" className="px-6 py-10 text-center text-sm text-jades-muted border-t border-jades-line">
+                        Cargando clientes...
+                    </p>
+                ) : error ? (
+                    <div role="alert" className="px-6 py-8 text-center text-sm text-red-700 space-y-3 border-t border-jades-line">
+                        <p>{error}</p>
+                        <button
+                            type="button"
+                            className="font-semibold text-jades-primary cursor-pointer"
+                            onClick={actualizarListado}
+                        >
+                            Reintentar
+                        </button>
+                    </div>
+                ) : esperandoFinanzas ? (
+                    <p role="status" className="border-t border-jades-line px-6 py-10 text-center text-sm text-jades-muted">Consultando las cuentas corrientes para ordenar la deuda…</p>
+                ) : (
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[960px] text-left text-[13px]">
+                                <thead className="bg-jades-subtle border-y border-jades-line text-[10px] font-bold text-jades-muted uppercase tracking-wider">
+                                <tr>
+                                    <th className="py-3 px-6">Cliente</th>
+                                    <th className="py-3 px-4">DNI</th>
+                                    <th className="py-3 px-4">Límite de crédito</th>
+                                    <th className="py-3 px-4" aria-sort={ordenDeuda === 'desc' ? 'descending' : ordenDeuda === 'asc' ? 'ascending' : 'none'}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setOrdenDeuda(actual => actual === 'desc' ? 'asc' : 'desc');
+                                                setPagina(1);
+                                            }}
+                                            title="Ordenar por importe dentro de cada moneda"
+                                            className="inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-jades-primary"
+                                            aria-label={ordenDeuda === 'desc' ? 'Ordenar deuda actual de menor a mayor por moneda' : 'Ordenar deuda actual de mayor a menor por moneda'}
+                                        >
+                                            Deuda actual
+                                            {ordenDeuda === 'desc' ? <ArrowDown aria-hidden="true" className="size-3.5 text-jades-primary" /> : ordenDeuda === 'asc' ? <ArrowUp aria-hidden="true" className="size-3.5 text-jades-primary" /> : <ChevronsUpDown aria-hidden="true" className="size-3.5 text-jades-muted" />}
+                                        </button>
+                                    </th>
+                                    <th className="py-3 px-4">Crédito disponible</th>
+                                    <th className="py-3 px-4">Cuotas pendientes</th>
+                                    <th className="py-3 px-3">
+                                        <span className="sr-only">Ver detalle</span>
+                                    </th>
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-jades-line text-slate-700">
+                                {visibles.map((c) => {
+                                    const datos = finanzas[c.id];
+                                    const deuda = datos?.deuda;
+                                    const condicion = datos?.condicion;
+                                    return (
+                                        <tr
+                                            key={c.id}
+                                            onClick={() => onSelectCliente(c.id)}
+                                            className="hover:bg-jades-subtle transition cursor-pointer"
+                                        >
+                                            <td className="py-4 px-6">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-[10px] text-slate-700 shrink-0">
+                                                        {iniciales(c.nombreCliente)}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <span className="block font-semibold text-jades-ink">{c.nombreCliente}</span>
+                                                        <span className="mt-1 inline-block"><EstadoBadge estado={c.estadoCliente === 'ACTIVO' ? 'Activo' : c.estadoCliente === 'INACTIVO' ? 'Inactivo' : c.estadoCliente} /></span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="py-4 px-4 text-jades-muted">{c.dniCliente}</td>
+                                            <td className="py-4 px-4 text-jades-muted whitespace-nowrap">{!datos ? '…' : condicion ? dinero(condicion.limiteCredito, condicion.monedaCredito) : '—'}</td>
+                                            <td className="py-4 px-4 font-bold text-jades-ink whitespace-nowrap">
+                                                {!datos ? '…' : deuda ? dinero(deuda.deudaActual, deuda.moneda ?? condicion?.monedaCredito ?? 'PEN') : '—'}
+                                            </td>
+                                            <td className="py-4 px-4 text-jades-muted whitespace-nowrap">
+                                                {!datos ? '…' : condicion ? dinero(condicion.creditoDisponible, condicion.monedaCredito) : 'Sin condiciones'}
+                                            </td>
+                                            <td className="py-4 px-4">
+                                                {!datos ? '…' : deuda && datos.cuotasPendientes !== null ? (
+                                                    <div className="flex flex-col gap-0.5 tabular-nums">
+                                                        <span className="font-semibold text-jades-ink">{datos.cuotasPendientes}</span>
+                                                        <span className={deuda.cuotasVencidas > 0 ? 'text-xs text-jades-danger' : 'text-xs text-jades-muted'}>{deuda.cuotasVencidas} vencidas</span>
+                                                    </div>
+                                                ) : <span title={datos.errorCuenta ?? undefined} className="text-xs text-jades-muted">—</span>}
+                                            </td>
+                                            <td className="py-4 px-3 text-right">
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Ver detalle de ${c.nombreCliente}`}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onSelectCliente(c.id);
+                                                    }}
+                                                    className="grid size-10 place-items-center rounded-lg hover:bg-jades-soft cursor-pointer"
+                                                >
+                                                    <ChevronRight className="w-4 h-4 text-jades-muted" />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {visibles.length === 0 && (
+                                    <tr>
+                                        <td colSpan={7} className="py-10 text-center text-jades-muted">
+                                            {clientes.length === 0
+                                                ? 'Aún no hay clientes registrados en esta tienda.'
+                                                : 'No se encontraron clientes con esos filtros.'}
+                                        </td>
+                                    </tr>
+                                )}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="jades-pagination flex flex-wrap items-center justify-between gap-3 border-t border-jades-line px-4 py-2">
+              <span>
+                {filtrados.length === 0
+                    ? 'Mostrando 0 clientes'
+                    : `Mostrando ${inicio + 1}–${inicio + visibles.length} de ${filtrados.length} clientes`}
+              </span>
+                            <div className="flex space-x-2">
+                                <button
+                                    type="button"
+                                    disabled={paginaActual <= 1}
+                                    onClick={() => setPagina(paginaActual - 1)}
+                                    className="px-3 py-1.5 border border-jades-line rounded-lg text-jades-muted hover:bg-jades-subtle font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    Anterior
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={paginaActual >= totalPaginas}
+                                    onClick={() => setPagina(paginaActual + 1)}
+                                    className="px-3 py-1.5 border border-jades-line rounded-lg text-jades-muted hover:bg-jades-subtle font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    Siguiente
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
         </div>
-      : <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              <tr>
-                <th className="py-3 px-6">Cliente</th>
-                <th className="py-3 px-6">DNI</th>
-                <th className="py-3 px-6">Teléfono</th>
-                <th className="py-3 px-6">Correo</th>
-                <th className="py-3 px-6">Estado</th>
-                <th className="py-3 px-6"><span className="sr-only">Detalle</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filtrados.map(c => (
-                <tr key={c.id} className="hover:bg-slate-50/60">
-                  <td className="py-4 px-6 font-semibold text-slate-900">{c.nombreCliente}</td>
-                  <td className="py-4 px-6">{c.dniCliente}</td>
-                  <td className="py-4 px-6">{c.telefonoCliente || '—'}</td>
-                  <td className="py-4 px-6">{c.correoCliente || '—'}</td>
-                  <td className="py-4 px-6"><span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-medium border ${c.estadoCliente === 'ACTIVO' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>{c.estadoCliente}</span></td>
-                  <td className="py-4 px-6 text-right"><button type="button" aria-label={`Ver datos de ${c.nombreCliente}`} aria-expanded={seleccionado?.id === c.id} onClick={() => setSeleccionado(seleccionado?.id === c.id ? null : c)} className="p-2 rounded-lg hover:bg-slate-100"><ChevronRight className="w-4 h-4 text-slate-400" /></button></td>
-                </tr>
-              ))}
-              {filtrados.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-slate-500">{clientes.length === 0 ? 'No hay clientes registrados en esta tienda.' : 'No se encontraron clientes con esos filtros.'}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className="p-4 border-t border-slate-100 text-xs text-slate-500">Mostrando {filtrados.length} de {clientes.length} clientes.</p>
-      </div>}
-      {seleccionado && !cargando && !error && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-        <div className="flex justify-between items-center">
-          <h3 className="font-bold text-slate-900">{seleccionado.nombreCliente}</h3>
-          <button type="button" onClick={() => setSeleccionado(null)} className="text-xs text-[#139a6c]">Cerrar detalle</button>
-        </div>
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
-          <div><dt className="text-slate-400">DNI</dt><dd>{seleccionado.dniCliente}</dd></div>
-          <div><dt className="text-slate-400">Estado</dt><dd>{seleccionado.estadoCliente}</dd></div>
-          <div><dt className="text-slate-400">Teléfono</dt><dd>{seleccionado.telefonoCliente || '—'}</dd></div>
-          <div><dt className="text-slate-400">Correo</dt><dd>{seleccionado.correoCliente || '—'}</dd></div>
-        </dl>
-        <p className="text-[11px] text-slate-500">La información financiera y las acciones de edición se integrarán en una etapa posterior.</p>
-      </section>}
-    </div>
-  );
+    );
 };

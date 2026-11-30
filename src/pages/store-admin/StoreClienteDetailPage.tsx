@@ -1,371 +1,596 @@
-import React, { useState } from 'react';
+import { TasasHistoricas } from '../../components/store-admin/TasasHistoricas';
+import { Paginacion } from '../../components/shared/Paginacion';
+import { DetalleCorteModal, type CorteItemData } from '../../components/store-admin/DetalleCorteModal';
+import { historialDeCuenta } from '../../features/cobranzas/cuentas';
+import { CronogramaCredito } from '../../components/store-admin/CronogramaCredito';
+import { consultarCronograma, consultarPagoUnico } from '../../api/finanzas';
+import React, { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Plus } from 'lucide-react';
 import {
-  ArrowLeft,
-  Plus,
-  Edit2,
-  ChevronRight,
-  Info,
-} from 'lucide-react';
+  consultarCliente,
+  consultarCondicionCrediticia,
+  consultarCuentaCorriente,
+} from '../../api/clientes';
+import { listarVentas } from '../../api/ventas';
+import { obtenerMensajeError } from '../../api/errores';
+import { EstadoBadge } from '../../components/store-admin/EstadoBadge';
+import { anulada, cuotasDe, estadoCompra, estadoObligacion, hoyLima } from '../../features/client-portal/model';
+import type { ClienteResponse, CondicionCrediticiaResponse } from '../../types/clientes';
+import type { CompraCuentaCorriente, CuentaCorrienteResponse, CronogramaResponse, PagoUnicoResponse } from '../../types/finanzas';
+import type { VentaResponse } from '../../types/ventas';
+import {
+  dinero,
+  etiquetaMoneda,
+  etiquetaPeriodo,
+  etiquetaTipoTasa,
+  fecha,
+  horaCorta,
+  iniciales,
+  porcentajeTasa,
+  resumenTasaCompensatoria,
+  resumirDeuda,
+} from '../../features/clientes/model';
+
+type Pestana = 'creditos' | 'pagos';
 
 interface StoreClienteDetailPageProps {
+  idTienda: number;
+  idCliente: number;
+  soloConsulta?: boolean;
   onBack: () => void;
-  onViewPlanPagos: (codigoCredito: string) => void;
-  onEditClient?: () => void;
-  onEditConditions?: () => void;
-  onNewSale?: () => void;
+  onEditClient: (cliente: ClienteResponse) => void;
+  onEditConditions: (condicion: CondicionCrediticiaResponse | null) => void;
+  onNewSale: () => void;
+  /** Avisa el nombre del cliente para el encabezado de la página. */
+  onClienteCargado?: (cliente: ClienteResponse) => void;
+}
+
+interface Datos {
+  cliente: ClienteResponse;
+  condicion: CondicionCrediticiaResponse | null;
+  errorCondicion: string | null;
+  cuenta: CuentaCorrienteResponse | null;
+  errorCuenta: string | null;
+  ventas: VentaResponse[];
+}
+
+const Dato: React.FC<{ etiqueta: string; children: React.ReactNode }> = ({ etiqueta, children }) => (
+    <div className="bg-white px-4 py-3">
+      <p className="text-[11px] text-jades-muted">{etiqueta}</p>
+      <div className="font-semibold text-jades-ink text-xs mt-0.5">{children}</div>
+    </div>
+);
+
+const Tarjeta: React.FC<{ titulo: string; subtitulo: string; accion?: React.ReactNode; children: React.ReactNode }> = ({
+                                                                                                                         titulo,
+                                                                                                                         subtitulo,
+                                                                                                                         accion,
+                                                                                                                         children,
+                                                                                                                       }) => (
+    <section className="bg-white rounded-[13px] border border-jades-line overflow-hidden">
+      <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4">
+        <div>
+          <h3 className="text-[15px] font-bold text-jades-ink">{titulo}</h3>
+          <p className="text-[11px] text-jades-muted mt-0.5">{subtitulo}</p>
+        </div>
+        {accion}
+      </div>
+      {children}
+    </section>
+);
+
+const botonSecundario =
+    'px-3.5 py-2 border border-jades-line text-slate-700 hover:bg-jades-subtle text-xs font-semibold rounded-xl transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-white';
+
+const esNoEncontrado = (e: unknown) => axios.isAxiosError(e) && e.response?.status === 404;
+
+/** "Pendiente", "En gracia" (aún sin cuotas pagadas), "En mora", "Pagado"... */
+function estadoCredito(cuenta: CuentaCorrienteResponse, compra: CompraCuentaCorriente): string {
+  return estadoCompra(cuenta, compra);
 }
 
 export const StoreClienteDetailPage: React.FC<StoreClienteDetailPageProps> = ({
-  onBack,
-  onViewPlanPagos,
-  onEditClient,
-  onEditConditions,
-  onNewSale,
-}) => {
-  const [activeTab, setActiveTab] = useState<'creditos' | 'pagos' | 'condiciones'>('creditos');
+                                                                                idTienda,
+                                                                                idCliente,
+                                                                                soloConsulta = false,
+                                                                                onBack,
+                                                                                onEditClient,
+                                                                                onEditConditions,
+                                                                                onNewSale,
+                                                                                onClienteCargado,
+                                                                              }) => {
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const [pestana, setPestana] = useState<Pestana>('creditos');
+  const [paginas, setPaginas] = useState({ activos: 1, cancelados: 1, pagos: 1 });
+  const [detallePago, setDetallePago] = useState<CorteItemData | null>(null);
+  const [abierto, setAbierto] = useState<CompraCuentaCorriente | null>(null);
+  const [plan, setPlan] = useState<CronogramaResponse | null>(null);
+  const [pagoUnico, setPagoUnico] = useState<PagoUnicoResponse | null>(null);
+  const [errorPlan, setErrorPlan] = useState('');
+  const [intentoPlan, setIntentoPlan] = useState(0);
 
-  return (
-    <div className="space-y-6">
-      {/* Botón Volver */}
+  useEffect(() => {
+    if (!abierto) return;
+    const controller = new AbortController();
+    const consulta = abierto.modalidadPago === 'MENSUAL'
+      ? consultarCronograma(abierto.idVenta, controller.signal).then(resultado => { if (!controller.signal.aborted) setPlan(resultado); })
+      : consultarPagoUnico(abierto.idVenta, controller.signal).then(resultado => { if (!controller.signal.aborted) setPagoUnico(resultado); });
+    consulta.catch((causa: unknown) => { if (!controller.signal.aborted) setErrorPlan(obtenerMensajeError(causa)); });
+    return () => controller.abort();
+  }, [abierto, intentoPlan]);
+  // Referencia estable al callback: avisar el nombre no debe volver a disparar la carga.
+  const avisarClienteCargado = useRef(onClienteCargado);
+  useEffect(() => {
+    avisarClienteCargado.current = onClienteCargado;
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        const [cliente, condicion, cuenta, ventas] = await Promise.allSettled([
+          consultarCliente(idTienda, idCliente, signal),
+          consultarCondicionCrediticia(idTienda, idCliente, signal),
+          consultarCuentaCorriente(idCliente, signal),
+          listarVentas(idTienda, idCliente, signal),
+        ]);
+        if (signal.aborted) return;
+        if (cliente.status === 'rejected') throw cliente.reason;
+        setDatos({
+          cliente: cliente.value,
+          condicion: condicion.status === 'fulfilled' ? condicion.value : null,
+          errorCondicion:
+              condicion.status === 'rejected' && !esNoEncontrado(condicion.reason) ? obtenerMensajeError(condicion.reason) : null,
+          cuenta: cuenta.status === 'fulfilled' ? cuenta.value : null,
+          errorCuenta: cuenta.status === 'rejected' ? obtenerMensajeError(cuenta.reason) : null,
+          // Las ventas solo aportan los nombres de los productos; si fallan, la página sigue funcionando.
+          ventas: ventas.status === 'fulfilled' ? ventas.value : [],
+        });
+        avisarClienteCargado.current?.(cliente.value);
+      } catch (err) {
+        if (!signal.aborted) setError(obtenerMensajeError(err));
+      }
+    })();
+    return () => controller.abort();
+  }, [idTienda, idCliente, recarga]);
+
+  const volver = (
       <button
-        onClick={onBack}
-        className="inline-flex items-center text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer"
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center text-xs font-medium text-jades-muted hover:text-jades-ink transition cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
         Volver a clientes
       </button>
+  );
 
-      {/* Encabezado del Cliente */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center font-extrabold text-sm text-slate-700">
-            MQ
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-                María Quispe
-              </h2>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                • Activo
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              DNI 45892136 · Cliente desde febrero 2024
-            </p>
+  if (error) {
+    return (
+        <div className="space-y-[18px]">
+          {volver}
+          <div role="alert" className="p-5 bg-white rounded-2xl border border-red-200 text-sm text-red-700 space-y-3">
+            <p>{error}</p>
+            <button
+                type="button"
+                className="font-semibold text-jades-primary cursor-pointer"
+                onClick={() => {
+                  setError(null);
+                  setRecarga((n) => n + 1);
+                }}
+            >
+              Reintentar
+            </button>
           </div>
         </div>
+    );
+  }
 
-        <div className="flex items-center space-x-2.5">
-          <button
-            onClick={onEditClient}
-            className="px-3.5 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition cursor-pointer"
-          >
-            Editar cliente
-          </button>
-          <button
-            onClick={onNewSale}
-            className="inline-flex items-center space-x-1.5 bg-[#139a6c] hover:bg-[#0f825b] text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-xs transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Nueva venta a crédito</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Banner Verde Oscuro Resumen Financiero */}
-      <div className="bg-[#0e3b2e] rounded-2xl p-6 text-white grid grid-cols-1 md:grid-cols-3 gap-6 items-center shadow-xs">
-        {/* Deuda actual */}
-        <div>
-          <p className="text-xs text-emerald-200/70 font-medium">Deuda actual</p>
-          <h3 className="text-2xl font-bold text-white mt-1">S/ 795.10</h3>
-          <p className="text-[11px] text-emerald-200/50 mt-0.5">Capital pendiente: S/ 761.89</p>
-        </div>
-
-        {/* Crédito utilizado + Barra de progreso */}
-        <div>
-          <div className="flex justify-between text-xs mb-1.5">
-            <span className="text-emerald-200/70 font-medium">Crédito utilizado</span>
-            <span className="font-bold text-white">38.0945%</span>
-          </div>
-          <div className="w-full bg-black/30 rounded-full h-2 overflow-hidden">
-            <div className="bg-emerald-400 h-2 rounded-full" style={{ width: '38.0945%' }}></div>
-          </div>
-          <p className="text-[11px] text-emerald-200/60 mt-1.5 flex items-center">
-            ✓ Tienes S/ 1,238.11 disponibles
+  if (!datos) {
+    return (
+        <div className="space-y-[18px]">
+          {volver}
+          <p role="status" className="p-5 bg-white rounded-[13px] border border-jades-line text-sm text-jades-muted">
+            Cargando cliente...
           </p>
         </div>
+    );
+  }
 
-        {/* Próximo pago */}
-        <div className="md:text-right">
-          <p className="text-xs text-emerald-200/70 font-medium">Próximo pago</p>
-          <h3 className="text-2xl font-bold text-white mt-1">S/ 211.82</h3>
-          <p className="text-[11px] text-emerald-200/60 mt-0.5">15 jun 2025</p>
-        </div>
+  const { cliente, condicion, cuenta, ventas } = datos;
+  const activo = cliente.estadoCliente === 'ACTIVO';
+  const deuda = cuenta ? resumirDeuda(cuenta) : null;
+  const moneda = condicion?.monedaCredito ?? deuda?.moneda ?? 'PEN';
+  const usoPct = condicion && condicion.limiteCredito > 0 ? (condicion.creditoUtilizado / condicion.limiteCredito) * 100 : 0;
+
+  const compras = cuenta ? cuenta.compras.filter((c) => !anulada(c)) : [];
+  const conSaldo = (c: CompraCuentaCorriente) => estadoCredito(cuenta!, c) !== 'Pagado';
+  const comprasActivas = compras.filter(conSaldo).sort((a, b) => b.fechaCompra.localeCompare(a.fechaCompra));
+  const comprasCanceladas = compras.filter((c) => !conSaldo(c)).sort((a, b) => b.fechaCompra.localeCompare(a.fechaCompra));
+  const productos = (idVenta: number) =>
+      ventas.find((v) => v.id === idVenta)?.detalles.map((d) => d.nombreProducto).join(', ') ?? '';
+  const codigo = (c: CompraCuentaCorriente) => c.codigoCredito || `Venta #${c.idVenta}`;
+  const historial = cuenta ? historialDeCuenta(cuenta) : [];
+  const paginaActual = (lista: unknown[], tipo: keyof typeof paginas) => Math.min(paginas[tipo], Math.max(1, Math.ceil(lista.length / 10)));
+  const paginaDe = <T,>(lista: T[], tipo: keyof typeof paginas) => lista.slice((paginaActual(lista, tipo) - 1) * 10, paginaActual(lista, tipo) * 10);
+  const cambiarPagina = (tipo: keyof typeof paginas, pagina: number) => {
+    setPaginas(actual => ({ ...actual, [tipo]: pagina }));
+    if (tipo !== 'pagos') setAbierto(null);
+  };
+
+  const tablaCreditos = (lista: CompraCuentaCorriente[]) => (
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-[13px]">
+          <thead className="bg-jades-subtle border-y border-jades-line text-[10px] font-bold text-jades-muted uppercase tracking-wider">
+          <tr>
+            <th className="py-3 px-5">Operación</th>
+            <th className="py-3 px-5">Fecha</th>
+            <th className="py-3 px-5">Modalidad</th>
+            <th className="py-3 px-5">Progreso</th>
+            <th className="py-3 px-5">Saldo pendiente</th>
+            <th className="py-3 px-5">Estado</th>
+            <th className="py-3 px-5">
+              <span className="sr-only">Ver cuotas</span>
+            </th>
+          </tr>
+          </thead>
+          <tbody className="divide-y divide-jades-line text-slate-700">
+          {lista.map((compra) => {
+            const cuotas = cuotasDe(cuenta!, compra.idVenta).sort((a, b) => a.numeroCuota - b.numeroCuota);
+            const pagadas = cuotas.filter((o) => o.importePendiente <= 0).length;
+            const saldo = cuotas.filter((o) => o.importePendiente > 0).reduce((s, o) => s + o.importePendiente, 0);
+            const expandido = abierto?.idVenta === compra.idVenta;
+            return (
+                <React.Fragment key={compra.idVenta}>
+                  <tr className="hover:bg-jades-subtle">
+                    <td className="py-4 px-5">
+                      <p className="font-semibold text-jades-ink">{codigo(compra)}</p>
+                      {productos(compra.idVenta) && <p className="text-[11px] text-jades-muted mt-0.5">{productos(compra.idVenta)}</p>}
+                    </td>
+                    <td className="py-4 px-5">{fecha(compra.fechaCompra)}</td>
+                    <td className="py-4 px-5">
+                      {compra.modalidadPago === 'UNICO' ? 'Pago único' : `${compra.numeroCuotas} cuotas`}
+                    </td>
+                    <td className="py-4 px-5">{cuotas.length ? `${pagadas} de ${cuotas.length} pagadas` : 'Sin cronograma'}</td>
+                    <td className="py-4 px-5 font-semibold text-jades-ink">{cuotas.length ? dinero(saldo, compra.moneda) : '—'}</td>
+                    <td className="py-4 px-5">
+                      <EstadoBadge estado={estadoCredito(cuenta!, compra)} />
+                    </td>
+                    <td className="py-4 px-5 text-right">
+                      {cuotas.length > 0 && (
+                          <button
+                              type="button"
+                              aria-expanded={expandido}
+                              aria-label={`${expandido ? 'Ocultar' : 'Ver'} cuotas de ${codigo(compra)}`}
+                              onClick={() => { setPlan(null); setPagoUnico(null); setErrorPlan(''); setAbierto(expandido ? null : compra); }}
+                              className="inline-grid size-11 place-items-center rounded-lg hover:bg-slate-100 cursor-pointer"
+                          >
+                            {expandido ? (
+                                <ChevronDown className="w-4 h-4 text-jades-muted" />
+                            ) : (
+                                <ChevronRight className="w-4 h-4 text-jades-muted" />
+                            )}
+                          </button>
+                      )}
+                    </td>
+                  </tr>
+                  {expandido && (
+                    <tr className="bg-jades-subtle/50">
+                      <td colSpan={7} className="px-5 py-5">
+                        <div className="space-y-5">
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {[
+                              ['Monto de la compra', dinero(compra.total, compra.moneda)],
+                              ['Total pactado sin mora', dinero(cuotas.reduce((s, o) => s + o.importeCuota, 0), compra.moneda)],
+                              ['Total pagado', dinero(cuenta!.pagos.filter(p => p.idVenta === compra.idVenta && p.moneda === compra.moneda).reduce((s, p) => s + p.totalExigible, 0), compra.moneda)],
+                              ['Total pendiente actual', dinero(saldo, compra.moneda)],
+                            ].map(([titulo, importe], i) => <div key={titulo} className={'min-w-0 rounded-xl border p-4 ' + (i === 3 ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-white')}>
+                              <p className="text-xs text-jades-muted">{titulo}</p><p className={'mt-1.5 break-words text-lg font-bold tabular-nums ' + (i === 3 ? 'text-jades-primary' : 'text-jades-ink')}>{importe}</p>
+                            </div>)}
+                          </div>
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-bold text-jades-ink">Productos y servicios</h4>
+                            <div className="rounded-xl border border-jades-line bg-white px-4">
+                              {ventas.find(v => v.id === compra.idVenta)?.detalles.length ? ventas.find(v => v.id === compra.idVenta)?.detalles.map(d => <div key={d.idProducto} className="flex flex-wrap justify-between gap-2 border-b border-jades-line py-3 text-sm last:border-0">
+                                <span>{d.cantidad} × {d.nombreProducto}</span><strong className="tabular-nums">{dinero(d.subtotal, compra.moneda)}</strong>
+                              </div>) : <p className="py-3 text-xs text-jades-muted">No se pudo consultar el detalle de los productos.</p>}
+                            </div>
+                          </div>
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-bold text-jades-ink">Estado actual de los pagos</h4>
+                            <div className="overflow-x-auto rounded-xl border border-jades-line bg-white">
+                              <table className="w-full min-w-[850px] table-fixed text-left text-[13px]">
+                                <colgroup>{[9, 15, 12, 11, 13, 10, 16, 14].map((w, i) => <col key={i} style={{ width: w + '%' }}/>)}</colgroup>
+                                <thead className="bg-jades-subtle text-jades-muted"><tr>
+                                  {['Cuota', 'Vencimiento', 'Capital', 'Interés', 'Cuota pactada', 'Mora pendiente', 'Total pendiente', 'Estado'].map(t => <th key={t} scope="col" className="px-3 py-3 text-[11px] font-semibold">{t}</th>)}
+                                </tr></thead>
+                                <tbody className="divide-y divide-jades-line">
+                                  {cuotas.map(o => {
+                                    const estado = estadoObligacion(o);
+                                    return <tr key={o.idCuota}>
+                                      <td className="px-3 py-3">{compra.modalidadPago === 'UNICO' ? 'Único' : String(o.numeroCuota).padStart(2, '0')}</td>
+                                      <td className="px-3 py-3">{fecha(o.fechaVencimiento)}</td>
+                                      {[o.capital, o.interesCompensatorio, o.importeCuota, o.moraPendiente].map((importe, i) => <td key={i} className="break-words px-3 py-3 tabular-nums">{dinero(importe, o.moneda)}</td>)}
+                                      <td className="break-words px-3 py-3 font-bold tabular-nums text-jades-ink">{dinero(o.importePendiente, o.moneda)}</td>
+                                      <td className="px-3 py-3"><EstadoBadge estado={estado === 'Programada' || estado === 'Próxima' || estado === 'Vence hoy' ? 'Pendiente' : estado}/></td>
+                                    </tr>;
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            <p className="text-xs text-jades-muted">La cuota pactada es el importe original. El total pendiente refleja lo que falta pagar, incluida la mora cuando corresponda.</p>
+                          </div>
+                          <details className="rounded-xl border border-jades-line bg-white">
+                            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-jades-primary">{compra.modalidadPago === 'MENSUAL' ? 'Ver cronograma original del financiamiento' : 'Ver condiciones originales del pago'}</summary>
+                            <div className="space-y-3 border-t border-jades-line p-4">
+                              <p className="text-xs text-jades-muted">Datos pactados al registrar la venta, sin considerar los pagos ni la mora posterior.</p>
+                              {plan?.idVenta === compra.idVenta ? <><TasasHistoricas plan={plan}/><CronogramaCredito plan={plan} definitivo/></> :
+                                pagoUnico?.idVenta === compra.idVenta ? <><TasasHistoricas unico={pagoUnico}/><dl className="grid gap-3 rounded-xl border border-jades-line bg-white p-4 text-sm sm:grid-cols-3" aria-label="Condiciones históricas de pago único">
+                                  <Dato etiqueta="Fecha de corte">{fecha(pagoUnico.fechaCorteAsignada)} {horaCorta(pagoUnico.fechaCorteAsignada?.split('T')[1])}</Dato>
+                                  <Dato etiqueta="Fecha de pago pactada">{fecha(pagoUnico.fechaPago)}</Dato>
+                                  <Dato etiqueta="Tasa efectiva del periodo">{pagoUnico.tasaEfectivaPeriodo == null ? '—' : porcentajeTasa(pagoUnico.tasaEfectivaPeriodo)}</Dato>
+                                </dl></> : errorPlan
+                                ? <p role="alert" className="text-sm text-red-700">{errorPlan} <button type="button" className="underline" onClick={() => { setErrorPlan(''); setIntentoPlan(n => n + 1); }}>Reintentar</button></p>
+                                : <p role="status" className="text-sm text-jades-muted">Consultando condiciones históricas…</p>}
+                            </div>
+                          </details>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+            );
+          })}
+          </tbody>
+        </table>
       </div>
+  );
 
-      {/* Tarjeta: Condiciones de crédito pactadas */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Condiciones de crédito pactadas</h3>
-            <p className="text-[11px] text-slate-400">Estas condiciones se aplican al registrar una nueva venta.</p>
-          </div>
-          <button
-            onClick={onEditConditions}
-            className="inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition cursor-pointer"
-          >
-            <Edit2 className="w-3 h-3 mr-1" />
-            Editar condiciones
-          </button>
-        </div>
+  return (
+      <div className="space-y-[18px]">
+        {volver}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-xs">
-          <div>
-            <p className="text-slate-400 text-[11px]">Tipo y valor de tasa</p>
-            <p className="font-semibold text-slate-800 mt-0.5">Efectiva · 2.500000% mensual</p>
+        {/* Encabezado del cliente */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-center space-x-3.5">
+            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center font-extrabold text-sm text-slate-700 shrink-0">
+              {iniciales(cliente.nombreCliente)}
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-bold text-jades-ink tracking-tight">{cliente.nombreCliente}</h2>
+                <EstadoBadge estado={activo ? 'Activo' : 'Inactivo'} />
+              </div>
+              <p className="text-xs text-jades-muted mt-0.5">
+                DNI {cliente.dniCliente}
+                {cliente.correoCliente && ` · ${cliente.correoCliente}`}
+                {cliente.telefonoCliente && ` · ${cliente.telefonoCliente}`}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Moneda</p>
-            <p className="font-semibold text-slate-800 mt-0.5">Soles (PEN)</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Límite máximo</p>
-            <p className="font-semibold text-slate-800 mt-0.5">S/ 2,000.00</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Plazo máximo</p>
-            <p className="font-semibold text-slate-800 mt-0.5">6 meses</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Corte mensual</p>
-            <p className="font-semibold text-slate-800 mt-0.5">Día 10 · 18:00 h</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Día de pago</p>
-            <p className="font-semibold text-slate-800 mt-0.5">Día 15</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Tasa moratoria</p>
-            <p className="font-semibold text-slate-800 mt-0.5">TNM 1.200000% · cap. diaria</p>
-          </div>
-          <div>
-            <p className="text-slate-400 text-[11px]">Estado</p>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 mt-0.5">
-              • Activo
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Pestañas Inferiores */}
-      <div className="border-b border-slate-200 flex space-x-6 text-xs font-semibold">
-        <button
-          onClick={() => setActiveTab('creditos')}
-          className={`pb-3 transition cursor-pointer border-b-2 ${
-            activeTab === 'creditos'
-              ? 'border-[#139a6c] text-[#139a6c]'
-              : 'border-transparent text-slate-400 hover:text-slate-700'
-          }`}
-        >
-          Créditos y compras
-        </button>
-        <button
-          onClick={() => setActiveTab('pagos')}
-          className={`pb-3 transition cursor-pointer border-b-2 ${
-            activeTab === 'pagos'
-              ? 'border-[#139a6c] text-[#139a6c]'
-              : 'border-transparent text-slate-400 hover:text-slate-700'
-          }`}
-        >
-          Historial de pagos
-        </button>
-        <button
-          onClick={() => setActiveTab('condiciones')}
-          className={`pb-3 transition cursor-pointer border-b-2 ${
-            activeTab === 'condiciones'
-              ? 'border-[#139a6c] text-[#139a6c]'
-              : 'border-transparent text-slate-400 hover:text-slate-700'
-          }`}
-        >
-          Condiciones de crédito
-        </button>
-      </div>
-
-      {/* Contenido de la pestaña activa */}
-      {/* 1. CRÉDITOS Y COMPRAS (Imagen 6) */}
-      {activeTab === 'creditos' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Créditos activos</h3>
-            <p className="text-[11px] text-slate-400">Compras pendientes de pago</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <tr>
-                  <th className="py-3 px-6">OPERACIÓN</th>
-                  <th className="py-3 px-6">FECHA</th>
-                  <th className="py-3 px-6">MODALIDAD</th>
-                  <th className="py-3 px-6">PROGRESO</th>
-                  <th className="py-3 px-6">SALDO PENDIENTE</th>
-                  <th className="py-3 px-6">ESTADO</th>
-                  <th className="py-3 px-6"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                <tr
-                  onClick={() => onViewPlanPagos('CR-001284')}
-                  className="hover:bg-slate-50/60 transition cursor-pointer"
+          {!soloConsulta && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={() => onEditClient(cliente)} className={botonSecundario}>
+                  Editar cliente
+                </button>
+                <button
+                    type="button"
+                    onClick={onNewSale}
+                    disabled={!activo || !condicion}
+                    title={!activo ? 'El cliente está inactivo.' : !condicion ? 'Registra primero sus condiciones de crédito.' : undefined}
+                    className="inline-flex items-center space-x-1.5 bg-jades-primary hover:bg-jades-hover text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <td className="py-4 px-6">
-                    <p className="font-bold text-slate-900">CR-001284</p>
-                    <p className="text-[10px] text-slate-400">Canasta familiar</p>
-                  </td>
-                  <td className="py-4 px-6 text-slate-600">05 abr 2025</td>
-                  <td className="py-4 px-6 text-slate-600">3 cuotas</td>
-                  <td className="py-4 px-6 text-slate-600">1 de 3 pagadas</td>
-                  <td className="py-4 px-6 font-bold text-slate-900">S/ 408.26</td>
-                  <td className="py-4 px-6">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/60">
-                      • Pendiente
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-right">
-                    <ChevronRight className="w-4 h-4 text-slate-400 inline" />
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-slate-50/60 transition cursor-pointer">
-                  <td className="py-4 px-6">
-                    <p className="font-bold text-slate-900">CR-001285</p>
-                    <p className="text-[10px] text-slate-400">Canasta y cuidado personal</p>
-                  </td>
-                  <td className="py-4 px-6 text-slate-600">15 jun 2025</td>
-                  <td className="py-4 px-6 text-slate-600">3 cuotas</td>
-                  <td className="py-4 px-6 text-slate-600">0 de 3 pagadas</td>
-                  <td className="py-4 px-6 font-bold text-slate-900">S/ 353.63</td>
-                  <td className="py-4 px-6">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                      • En gracia
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-right">
-                    <ChevronRight className="w-4 h-4 text-slate-400 inline" />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Nueva venta a crédito</span>
+                </button>
+              </div>
+          )}
         </div>
-      )}
 
-      {/* 2. HISTORIAL DE PAGOS (Imagen 3) */}
-      {activeTab === 'pagos' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Historial de pagos</h3>
-            <p className="text-[11px] text-slate-400">Pagos registrados y composición de cada cancelación.</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <tr>
-                  <th className="py-3 px-6">OBLIGACIÓN</th>
-                  <th className="py-3 px-6">FECHA</th>
-                  <th className="py-3 px-6">CAPITAL</th>
-                  <th className="py-3 px-6">INTERÉS</th>
-                  <th className="py-3 px-6">MORA</th>
-                  <th className="py-3 px-6">TOTAL</th>
-                  <th className="py-3 px-6">MEDIO</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                <tr className="hover:bg-slate-50/60 transition">
-                  <td className="py-4 px-6 font-bold text-slate-900">Cuota 01 · CR-001284</td>
-                  <td className="py-4 px-6 text-slate-600">15 may 2025</td>
-                  <td className="py-4 px-6 text-slate-600">S/ 196.70</td>
-                  <td className="py-4 px-6 text-slate-600">S/ 15.12</td>
-                  <td className="py-4 px-6 text-slate-600">S/ 0.00</td>
-                  <td className="py-4 px-6 font-bold text-slate-900">S/ 211.82</td>
-                  <td className="py-4 px-6 text-slate-600">Efectivo</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div className="p-4 bg-slate-50/50 border-t border-slate-100 text-[11px] text-slate-500">
-            El pago fue imputado a interés compensatorio y capital. No hubo mora.
-          </div>
-        </div>
-      )}
-
-      {/* 3. CONDICIONES DE CRÉDITO (Imagen 4) */}
-      {activeTab === 'condiciones' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-6">
+        {/* Resumen financiero */}
+        <div className="bg-[#163f35] rounded-[13px] p-6 min-h-[126px] text-white grid grid-cols-1 md:grid-cols-3 gap-6 md:divide-x divide-white/10 shadow-xs">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Detalle de condiciones de crédito</h3>
-            <p className="text-[11px] text-slate-400">Parámetros completos que se aplican a las nuevas ventas a crédito del cliente.</p>
+            <p className="text-xs text-emerald-100/70 font-medium">Deuda actual</p>
+            <p className="text-2xl font-bold mt-1">{deuda ? dinero(deuda.deudaActual, moneda) : '—'}</p>
+            <p className="text-[11px] text-emerald-100/60 mt-1">
+              {deuda ? `Capital pendiente: ${dinero(deuda.capitalPendiente, moneda)}` : datos.errorCuenta ?? 'Sin información de deuda'}
+            </p>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-xs border-y border-slate-100 py-5">
-            <div>
-              <p className="text-slate-400 text-[11px]">Tipo de tasa</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Efectiva</p>
+          <div className="md:px-6">
+            <div className="flex justify-between text-xs mb-2">
+              <span className="text-emerald-100/70 font-medium">Crédito utilizado</span>
+              <span className="font-bold">{condicion ? `${usoPct.toFixed(2)}%` : '—'}</span>
             </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Valor de la tasa</p>
-              <p className="font-semibold text-slate-800 mt-0.5">2.500000%</p>
+            <div
+                role="progressbar"
+                aria-label="Crédito utilizado"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(Math.min(100, usoPct))}
+                className="w-full bg-white/90 rounded-full h-1.5 overflow-hidden"
+            >
+              <div className="bg-jades-primary h-1.5 rounded-full" style={{ width: `${Math.min(100, usoPct)}%` }} />
             </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Período de referencia</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Mensual</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Capitalización nominal</p>
-              <p className="font-semibold text-slate-800 mt-0.5">No aplica</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Moneda</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Soles (PEN)</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Límite máximo</p>
-              <p className="font-semibold text-slate-800 mt-0.5">S/ 2,000.00</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Plazo máximo</p>
-              <p className="font-semibold text-slate-800 mt-0.5">6 meses</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Corte</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Día 10 · 18:00 h</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Día de pago</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Día 15</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Tipo de tasa moratoria</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Nominal mensual</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Valor moratorio</p>
-              <p className="font-semibold text-slate-800 mt-0.5">1.200000%</p>
-            </div>
-            <div>
-              <p className="text-slate-400 text-[11px]">Capitalización moratoria</p>
-              <p className="font-semibold text-slate-800 mt-0.5">Diaria</p>
-            </div>
+            <p className="text-[11px] text-emerald-50 mt-2.5 flex items-center font-medium">
+              {condicion ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 mr-1.5" />
+                    Tienes {dinero(condicion.creditoDisponible, condicion.monedaCredito)} disponibles
+                  </>
+              ) : (
+                  'Sin condiciones de crédito registradas'
+              )}
+            </p>
           </div>
-
-          <div className="bg-emerald-50/70 border border-emerald-200/60 rounded-xl p-3 flex items-center space-x-2 text-emerald-800 text-xs">
-            <Info className="w-4 h-4 text-[#139a6c] shrink-0" />
-            <p className="font-medium">
-              Base financiera 360/30. Las tasas se conservan con al menos 7 decimales para los cálculos.
+          <div className="md:pl-6">
+            <p className="text-xs text-emerald-100/70 font-medium">{deuda?.proximoPago && (deuda.proximoPago.vencida || deuda.proximoPago.fechaVencimiento < hoyLima()) ? 'Pago vencido más antiguo' : 'Próximo pago'}</p>
+            <p className="text-2xl font-bold mt-1">
+              {deuda?.proximoPago ? dinero(deuda.proximoPago.importePendiente, deuda.proximoPago.moneda) : dinero(0, moneda)}
+            </p>
+            <p className="text-[11px] text-emerald-100/60 mt-1">
+              {deuda?.proximoPago ? fecha(deuda.proximoPago.fechaVencimiento) : 'Sin pagos pendientes'}
             </p>
           </div>
         </div>
-      )}
-    </div>
+
+        {/* Condiciones pactadas */}
+        <Tarjeta
+            titulo="Condiciones de crédito vigentes"
+            subtitulo={
+              condicion
+                  ? 'Se aplican a las nuevas ventas. Los créditos anteriores conservan sus condiciones originales.'
+                  : 'Este cliente aún no tiene condiciones de crédito.'
+            }
+            accion={
+                !soloConsulta &&
+                !datos.errorCondicion && (
+                    <button
+                        type="button"
+                        onClick={() => onEditConditions(condicion)}
+                        disabled={!activo}
+                        title={!activo ? 'Reactiva al cliente para modificar sus condiciones.' : undefined}
+                        className={botonSecundario}
+                    >
+                      {condicion ? 'Editar condiciones' : 'Registrar condiciones'}
+                    </button>
+                )
+            }
+        >
+          {datos.errorCondicion ? (
+              <p role="alert" className="mx-5 mb-5 text-xs rounded-xl bg-red-50 border border-red-200 text-red-700 p-3">
+                {datos.errorCondicion}
+              </p>
+          ) : condicion ? (
+              <div className="jades-finance-grid grid grid-cols-2 gap-px border-t border-jades-line bg-jades-line lg:grid-cols-4">
+                <Dato etiqueta="Tasa de interés">
+                  {resumenTasaCompensatoria(condicion)}
+                  <span className="mt-1 block font-normal text-jades-muted">{condicion.tipoTasa === 'NOMINAL' ? 'Capitalización: ' + etiquetaPeriodo(condicion.capitalizacionTasa).toLowerCase() : 'Sin capitalización nominal'}</span>
+                </Dato>
+                <Dato etiqueta="Tasa moratoria">
+                  {etiquetaTipoTasa(condicion.tipoTasaMora)} · {porcentajeTasa(condicion.tasaMoratoria)} {etiquetaPeriodo(condicion.periodoTasaMora).toLowerCase()}
+                  <span className="mt-1 block font-normal text-jades-muted">{condicion.tipoTasaMora === 'NOMINAL' ? 'Capitalización: ' + etiquetaPeriodo(condicion.capitalizacionMora).toLowerCase() : 'Sin capitalización nominal'}</span>
+                </Dato>
+                <Dato etiqueta="Moneda">{etiquetaMoneda(condicion.monedaCredito)}</Dato>
+                <Dato etiqueta="Límite de crédito">{dinero(condicion.limiteCredito, condicion.monedaCredito)}</Dato>
+                <Dato etiqueta="Plazo máximo">{condicion.plazoMaximo} meses</Dato>
+                <Dato etiqueta="Corte mensual">Día {condicion.diaCorte} · {horaCorta(condicion.horaCorte)}</Dato>
+                <Dato etiqueta="Día de pago">Día {condicion.diaPago}</Dato>
+                <Dato etiqueta="Base financiera">360 días / meses de 30 días</Dato>
+              </div>
+          ) : (
+              <p className="mx-5 mb-5 text-xs text-jades-muted bg-jades-subtle rounded-xl p-4">
+                Registra sus condiciones (tasa, límite, plazo y fechas) para poder venderle a crédito.
+              </p>
+          )}
+        </Tarjeta>
+
+        {/* Pestañas */}
+        <div role="tablist" aria-label="Información del cliente" className="flex space-x-8 border-b border-jades-line text-xs font-medium">
+          {(
+              [
+                ['creditos', 'Créditos y compras'],
+                ['pagos', 'Historial de pagos'],
+              ] as const
+          ).map(([id, texto]) => (
+              <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={pestana === id}
+                  onClick={() => setPestana(id)}
+                  className={`pb-3 -mb-px transition cursor-pointer border-b-2 ${
+                      pestana === id ? 'border-jades-primary text-jades-primary font-semibold' : 'border-transparent text-jades-muted hover:text-slate-700'
+                  }`}
+              >
+                {texto}
+              </button>
+          ))}
+        </div>
+
+        {pestana === 'creditos' &&
+            (!cuenta ? (
+                <p role="alert" className="p-5 bg-white rounded-2xl border border-red-200 text-xs text-red-700">
+                  {datos.errorCuenta}
+                </p>
+            ) : (
+                <div className="space-y-[18px]">
+                  <Tarjeta titulo="Créditos activos" subtitulo="Compras pendientes de pago">
+                    {comprasActivas.length ? (
+                        <>
+                          {tablaCreditos(paginaDe(comprasActivas, 'activos'))}
+                          <Paginacion total={comprasActivas.length} pagina={paginaActual(comprasActivas, 'activos')} onCambiar={p => cambiarPagina('activos', p)} etiqueta="créditos activos" />
+                        </>
+                    ) : (
+                        <p className="px-5 pb-6 text-xs text-jades-muted">El cliente no tiene compras pendientes de pago.</p>
+                    )}
+                  </Tarjeta>
+                  {comprasCanceladas.length > 0 && (
+                      <Tarjeta titulo="Compras canceladas" subtitulo="Créditos pagados en su totalidad">
+                        {tablaCreditos(paginaDe(comprasCanceladas, 'cancelados'))}
+                        <Paginacion total={comprasCanceladas.length} pagina={paginaActual(comprasCanceladas, 'cancelados')} onCambiar={p => cambiarPagina('cancelados', p)} etiqueta="créditos cancelados" />
+                      </Tarjeta>
+                  )}
+                </div>
+            ))}
+
+        {pestana === 'pagos' &&
+            (!cuenta ? (
+                <p role="alert" className="p-5 bg-white rounded-2xl border border-red-200 text-xs text-red-700">
+                  {datos.errorCuenta}
+                </p>
+            ) : (
+                <Tarjeta titulo="Historial de pagos" subtitulo="Consulta los pagos realizados por el cliente.">
+                  {cuenta.pagos.length ? (
+                      <>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[720px] table-fixed text-left text-[13px]">
+                            <colgroup>
+                              <col className="w-[24%]"/><col className="w-[16%]"/><col className="w-[16%]"/><col className="w-[12%]"/><col className="w-[14%]"/><col className="w-[12%]"/><col className="w-[6%]"/>
+                            </colgroup>
+                            <thead className="border-y border-jades-line bg-jades-subtle text-[10px] font-bold uppercase tracking-wider text-jades-muted">
+                              <tr>
+                                <th scope="col" className="px-4 py-3">Obligación</th>
+                                <th scope="col" className="px-3 py-3">Fecha pactada</th>
+                                <th scope="col" className="px-3 py-3">Fecha de pago</th>
+                                <th scope="col" className="px-3 py-3">Mora pagada</th>
+                                <th scope="col" className="px-3 py-3">Total pagado</th>
+                                <th scope="col" className="px-3 py-3">Medio de pago</th>
+                                <th scope="col" className="px-1 py-3 text-center"><span className="sr-only">Detalle</span></th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-jades-line text-slate-700">
+                              {paginaDe(historial, 'pagos').map(pago => (
+                                <tr key={pago.id} className="transition hover:bg-jades-subtle">
+                                  <td className="break-words px-4 py-3 font-semibold text-jades-ink">{pago.obligacion}</td>
+                                  <td className="px-3 py-3 tabular-nums">{fecha(pago.fechaPago)}</td>
+                                  <td className="px-3 py-3 tabular-nums">{fecha(pago.fechaPagoEfectivo)}</td>
+                                  <td className="break-words px-3 py-3 tabular-nums">{dinero(pago.mora, pago.moneda)}</td>
+                                  <td className="break-words px-3 py-3 font-bold tabular-nums text-jades-ink">{dinero(pago.totalPagar, pago.moneda)}</td>
+                                  <td className="break-words px-3 py-3">{pago.medioPago ? pago.medioPago.charAt(0).toUpperCase() + pago.medioPago.slice(1).toLowerCase().replaceAll('_', ' ') : '—'}</td>
+                                  <td className="px-1 py-3 text-center">
+                                    <button type="button" aria-label={'Ver detalle de ' + pago.obligacion} title="Ver detalle del pago" className="inline-grid size-10 place-items-center rounded-lg text-jades-muted transition hover:bg-jades-soft hover:text-jades-primary" onClick={() => setDetallePago(pago)}>
+                                      <Eye aria-hidden="true" className="size-[18px]"/>
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <Paginacion total={historial.length} pagina={paginaActual(historial, 'pagos')} onCambiar={p => cambiarPagina('pagos', p)} etiqueta="pagos" />
+                      </>
+                  ) : (
+                      <p className="px-5 pb-6 text-xs text-jades-muted">Aún no hay pagos registrados.</p>
+                  )}
+                </Tarjeta>
+            ))}
+
+        {detallePago && <DetalleCorteModal titulo="Detalle del pago" corte={detallePago} onClose={() => setDetallePago(null)} />}
+
+      </div>
   );
 };

@@ -1,211 +1,88 @@
-import React from 'react';
-import { Info, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, Wallet, CreditCard, CalendarClock, CalendarRange, ShoppingBag } from "lucide-react";
+import { etiquetaMoneda, etiquetaPeriodo, etiquetaTipoTasa, horaCorta, porcentajeTasa } from "../../features/clientes/model";
+import { useCuentaCliente } from "../../features/client-portal/state";
+import { capitalPorMoneda, dinero, estadoObligacion, estadoCompra, fecha, pendientes, codigo } from "../../features/client-portal/model";
+import { Aviso, Empty, Estado } from "../../features/client-portal/ui";
 
-export interface ClientCompraItem {
-  id: number;
-  codigo: string;
-  nombre: string;
-  fecha: string;
-  modalidad: string;
-  capitalVenta: number;
-  interesTotal: number;
-  saldoCapital: number;
-  estado: 'Pendiente' | 'En gracia' | 'Pagado';
+interface Props {
+  onVerPlan: (idVenta: number) => void;
+  onVerMisCompras: () => void;
+  onVerMisPagos: () => void;
 }
-
-const clientComprasData: ClientCompraItem[] = [
-  {
-    id: 1,
-    codigo: 'CR-001284',
-    nombre: 'Canasta familiar',
-    fecha: '05 abr 2025',
-    modalidad: '3 meses',
-    capitalVenta: 600.00,
-    interesTotal: 35.46,
-    saldoCapital: 408.26,
-    estado: 'Pendiente',
-  },
-  {
-    id: 2,
-    codigo: 'CR-001285',
-    nombre: 'Canasta y cuidado personal',
-    fecha: '15 jun 2025',
-    modalidad: '3 meses',
-    capitalVenta: 345.00,
-    interesTotal: 26.46,
-    saldoCapital: 353.63,
-    estado: 'En gracia',
-  },
-];
-
-interface ClientDashboardPageProps {
-  onVerPlan: (codigo: string) => void;
-  onVerMisCompras?: () => void;
+export function ClientDashboardPage({ onVerPlan, onVerMisCompras, onVerMisPagos }: Props) {
+  const { cuenta } = useCuentaCliente();
+  if (!cuenta) return null;
+  const condicion = cuenta.condicionCrediticia;
+  const obligaciones = pendientes(cuenta);
+  const vencidas = obligaciones.filter(o => estadoObligacion(o) === "En mora");
+  const siguiente = obligaciones[0];
+  const capitales = capitalPorMoneda(cuenta);
+  const deuda = new Map<string, number>();
+  obligaciones.forEach(o => deuda.set(o.moneda, (deuda.get(o.moneda) ?? 0) + o.importePendiente));
+  const sinPlan = cuenta.compras.some(c => estadoCompra(cuenta, c) === "Sin plan");
+  const recientes = [...cuenta.compras].sort((a,b) => b.fechaCompra.localeCompare(a.fechaCompra) || b.idVenta-a.idVenta).slice(0, 3);
+  const utilizado = condicion && condicion.limiteCredito > 0 ? condicion.creditoUtilizado / condicion.limiteCredito * 100 : null;
+  return <div className="client-sections">
+    <div className="client-heading"><h2>Hola, {cuenta.nombreCliente.trim().split(/\s+/)[0]}</h2><p>Consulta el estado de tu cuenta de crédito.</p></div>
+    <section className="client-overview-grid" aria-label="Resumen de tu cuenta">
+      <div className="client-debt-card">
+        <div className="client-metric-heading"><span>Deuda pendiente registrada</span><Wallet size={23} aria-hidden="true" /></div>
+        {deuda.size ? [...deuda].map(([moneda, monto]) => <h3 key={moneda}>{dinero(monto, moneda)}</h3>) : <h3>{sinPlan ? "Por confirmar" : "Sin pagos pendientes"}</h3>}
+        <div className="client-debt-breakdown"><span>Capital pendiente</span><div>{capitales.length ? capitales.map(([moneda,monto]) => <strong key={moneda}>{monto == null ? "Por confirmar ("+moneda+")" : dinero(monto,moneda)}</strong>) : "—"}</div></div>
+        <small>Incluye los importes de obligaciones pendientes registrados; no es una liquidación anticipada.</small>
+      </div>
+      <div className="client-stat client-overview-card">
+        <span className="client-stat-icon"><CreditCard size={21} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1"><p>Crédito disponible</p><h3>{condicion ? dinero(condicion.creditoDisponible, condicion.monedaCredito) : "Sin condiciones"}</h3>
+          {condicion && <><small>Límite: {dinero(condicion.limiteCredito, condicion.monedaCredito)}</small>
+          {utilizado != null && <><div className="client-credit-track" role="progressbar" aria-label="Crédito utilizado" aria-valuenow={Math.min(100,Math.max(0,utilizado))}><span style={{width: Math.min(100,Math.max(0,utilizado))+"%"}} /></div><small>{utilizado.toFixed(1)}% utilizado</small></>}</>}
+        </div>
+      </div>
+      <div className="client-stat client-overview-card">
+        <span className={"client-stat-icon " + (vencidas.length ? "client-alert-icon" : "")}><CalendarClock size={21} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1"><p>{vencidas.length ? "Obligación vencida más antigua" : "Próximo pago"}</p><h3>{siguiente ? dinero(siguiente.importePendiente,siguiente.moneda) : "Sin pagos pendientes"}</h3>
+          {siguiente && <div className="client-inline-meta"><Estado>{estadoObligacion(siguiente)}</Estado><small>{fecha(siguiente.fechaVencimiento)}</small></div>}
+          {vencidas.length > 0 && <small>{vencidas.length} obligaciones vencidas</small>}
+          <button className="client-link" onClick={onVerMisPagos}>Consultar mis pagos <ArrowRight size={15} aria-hidden="true" /></button>
+        </div>
+      </div>
+    </section>
+    {sinPlan && <Aviso>Algunas compras no tienen un plan registrado. Consulta con el establecimiento para confirmar su saldo.</Aviso>}
+    {condicion && <section className="client-panel client-detail client-conditions">
+      <div className="client-section-title"><CalendarRange size={21} aria-hidden="true" /><h3>Condiciones vigentes de mi crédito</h3></div>
+      <div className="client-condition-groups">
+        {[
+          { titulo: "Calendario y plazo", datos: [
+            ["Día de corte", "Día "+condicion.diaCorte],
+            ["Hora de corte", horaCorta(condicion.horaCorte)],
+            ["Día de pago", "Día "+condicion.diaPago],
+            ["Plazo máximo", condicion.plazoMaximo+" meses"],
+            ["Moneda del crédito", etiquetaMoneda(condicion.monedaCredito)],
+          ] },
+          { titulo: "Interés compensatorio", datos: [
+            ["Tasa pactada", porcentajeTasa(condicion.tasaInteres)],
+            ["Tipo de tasa", etiquetaTipoTasa(condicion.tipoTasa)],
+            ["Periodo", etiquetaPeriodo(condicion.periodoTasa)],
+            ["Capitalización", condicion.tipoTasa === "NOMINAL" ? etiquetaPeriodo(condicion.capitalizacionTasa) : "No aplica"],
+          ] },
+          { titulo: "Interés moratorio", datos: [
+            ["Tasa pactada", porcentajeTasa(condicion.tasaMoratoria)],
+            ["Tipo de tasa", etiquetaTipoTasa(condicion.tipoTasaMora)],
+            ["Periodo", etiquetaPeriodo(condicion.periodoTasaMora)],
+            ["Capitalización", condicion.tipoTasaMora === "NOMINAL" ? etiquetaPeriodo(condicion.capitalizacionMora) : "No aplica"],
+          ] },
+        ].map(({titulo, datos}) => <div className="client-condition-group" key={titulo}>
+          <h4>{titulo}</h4>
+          <dl>{datos.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        </div>)}
+      </div>
+      <p className="client-condition-note">Las condiciones aplicadas a compras anteriores pueden ser distintas.</p>
+    </section>}
+    <section className="client-panel">
+      <div className="client-panel-heading client-between"><div><h3>Últimas compras</h3><p>Hasta tres operaciones recientes</p></div><button className="client-link" onClick={onVerMisCompras}>Ver todas <ArrowRight size={16} aria-hidden="true" /></button></div>
+      {recientes.length ? recientes.map(c => <button key={c.idVenta} className="client-recent-row" onClick={() => onVerPlan(c.idVenta)}>
+        <span className="client-stat-icon"><ShoppingBag size={19} aria-hidden="true" /></span><span className="client-recent-main"><strong>{codigo(c)}</strong><small>{fecha(c.fechaCompra)}</small></span><span className="client-recent-amount"><strong>{dinero(c.total,c.moneda)}</strong><Estado>{estadoCompra(cuenta,c)}</Estado></span><ArrowRight size={17} aria-hidden="true" />
+      </button>) : <Empty>Aún no tienes compras registradas.</Empty>}
+    </section>
+  </div>;
 }
-
-export const ClientDashboardPage: React.FC<ClientDashboardPageProps> = ({
-  onVerPlan,
-  onVerMisCompras,
-}) => {
-  return (
-    <div className="space-y-8 w-full">
-      {/* Encabezado con mejor escala y presencia */}
-      <div>
-        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-          Hola, María
-        </h2>
-        <p className="text-sm text-slate-500 mt-1.5 font-normal">
-          Aquí puedes revisar tus compras y próximos pagos.
-        </p>
-      </div>
-
-      {/* Hero Card Verde Oscuro (#0e3b2e) ocupando todo el ancho con diseño espacioso */}
-      <div className="bg-[#0e3b2e] rounded-3xl p-7 sm:p-10 text-white shadow-xl shadow-emerald-950/20 flex flex-col lg:flex-row lg:items-center justify-between gap-8 border border-emerald-900/40">
-        {/* Columna 1: Capital pendiente */}
-        <div className="space-y-1.5">
-          <p className="text-xs uppercase tracking-wider text-emerald-200/80 font-bold">
-            Capital pendiente
-          </p>
-          <h3 className="text-4xl sm:text-5xl font-black text-white tracking-tight">
-            S/ 761.89
-          </h3>
-          <p className="text-xs sm:text-sm text-emerald-200/70 font-medium">
-            Disponible: <span className="text-white font-bold">S/ 1,238.11</span> de S/ 2,000.00
-          </p>
-        </div>
-
-        {/* Columna 2: Próximo pago */}
-        <div className="space-y-2 lg:border-l lg:border-white/10 lg:pl-10">
-          <p className="text-xs uppercase tracking-wider text-emerald-200/80 font-bold">
-            Próximo pago · 15/06/2025
-          </p>
-          <div className="flex items-baseline space-x-3">
-            <h3 className="text-4xl sm:text-5xl font-black text-white tracking-tight">
-              S/ 211.82
-            </h3>
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#fef3c7] text-[#92400e] border border-[#fde68a] shadow-xs">
-              • Vence hoy
-            </span>
-          </div>
-        </div>
-
-        {/* Columna 3: Botón Ver mis compras */}
-        <div className="lg:text-right">
-          <button
-            onClick={onVerMisCompras}
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-900 px-7 py-3.5 rounded-2xl text-xs sm:text-sm font-bold transition shadow-md cursor-pointer"
-          >
-            <span>Ver mis compras</span>
-            <ArrowUpRight className="w-4 h-4 text-slate-700" />
-          </button>
-        </div>
-      </div>
-
-      {/* Tarjeta: Mis compras a crédito con tabla espaciosa y legible */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {/* Encabezado de la tarjeta */}
-        <div className="p-6 sm:p-7 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              Mis compras a crédito
-            </h3>
-            <p className="text-xs text-slate-400 mt-1 font-normal">
-              Operaciones activas y pagadas
-            </p>
-          </div>
-        </div>
-
-        {/* Tabla a todo el ancho */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              <tr>
-                <th className="py-4 px-6 sm:px-8">COMPRA</th>
-                <th className="py-4 px-4 sm:px-6">FECHA</th>
-                <th className="py-4 px-4 sm:px-6">MODALIDAD</th>
-                <th className="py-4 px-4 sm:px-6">CAPITAL VENTA</th>
-                <th className="py-4 px-4 sm:px-6">INTERÉS TOTAL</th>
-                <th className="py-4 px-4 sm:px-6">SALDO CAPITAL</th>
-                <th className="py-4 px-4 sm:px-6">ESTADO</th>
-                <th className="py-4 px-6 sm:px-8 text-right"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {clientComprasData.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/70 transition">
-                  {/* Compra */}
-                  <td className="py-5 px-6 sm:px-8">
-                    <p className="font-bold text-slate-900 text-sm">{item.nombre}</p>
-                    <p className="text-xs text-slate-400 mt-0.5 font-normal">{item.codigo}</p>
-                  </td>
-
-                  {/* Fecha */}
-                  <td className="py-5 px-4 sm:px-6 text-slate-600 font-normal">
-                    {item.fecha}
-                  </td>
-
-                  {/* Modalidad */}
-                  <td className="py-5 px-4 sm:px-6 text-slate-600 font-normal">
-                    {item.modalidad}
-                  </td>
-
-                  {/* Capital Venta */}
-                  <td className="py-5 px-4 sm:px-6 text-slate-800 font-semibold">
-                    S/ {item.capitalVenta.toFixed(2)}
-                  </td>
-
-                  {/* Interés Total */}
-                  <td className="py-5 px-4 sm:px-6 text-slate-800 font-semibold">
-                    S/ {item.interesTotal.toFixed(2)}
-                  </td>
-
-                  {/* Saldo Capital */}
-                  <td className="py-5 px-4 sm:px-6 text-slate-800 font-semibold">
-                    S/ {item.saldoCapital.toFixed(2)}
-                  </td>
-
-                  {/* Estado */}
-                  <td className="py-5 px-4 sm:px-6">
-                    {item.estado === 'Pendiente' && (
-                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                        • Pendiente
-                      </span>
-                    )}
-                    {item.estado === 'En gracia' && (
-                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                        • En gracia
-                      </span>
-                    )}
-                    {item.estado === 'Pagado' && (
-                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        • Pagado
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Botón Ver plan */}
-                  <td className="py-5 px-6 sm:px-8 text-right">
-                    <button
-                      onClick={() => onVerPlan(item.codigo)}
-                      className="px-5 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition cursor-pointer shadow-2xs"
-                    >
-                      Ver plan
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Banner Informativo Inferior a todo el ancho */}
-      <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-2xl p-4 sm:p-5 px-6 flex items-center space-x-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-        <Info className="w-5 h-5 text-[#139a6c] shrink-0" />
-        <p className="font-normal leading-relaxed">
-          Vista de consulta. Los pagos se registran únicamente desde el negocio.
-        </p>
-      </div>
-    </div>
-  );
-};

@@ -1,169 +1,137 @@
-import React from 'react';
-import { X, Info } from 'lucide-react';
-
-export interface ConceptoCorte {
-  fecha: string;
-  concepto: string;
-  dias: string;
-  capitalBase: string;
-  interes: string;
-  isMoraRow?: boolean;
-}
+import { useEffect, useState } from 'react';
+import { consultarCronograma, consultarPagoUnico } from '../../api/finanzas';
+import { TasasHistoricas } from './TasasHistoricas';
+import type { CronogramaResponse, PagoUnicoResponse } from '../../types/finanzas';
+import { dinero, fecha } from '../../features/client-portal/model';
+import type { Moneda } from '../../types/finanzas';
+import type { DetalleVentaResponse } from '../../types/ventas';
+import { cuerpoModal, ModalShell } from './ModalShell';
+import { EstadoBadge } from './EstadoBadge';
 
 export interface CorteItemData {
-  id: number;
+  id: string;
+  idVenta?: number;
+  modalidadPago?: string;
   cliente: string;
-  fechaCorte: string;
-  fechaPago: string;
   obligacion: string;
+  fechaCorte: string | null;
+  fechaPago: string;
+  fechaCompra?: string;
+  fechaEvaluacion?: string;
+  fechaPagoEfectivo?: string;
+  medioPago?: string;
+  diasAtraso?: number;
   capital: number;
   interesCompensatorio: number;
   mora: number;
   totalPagar: number;
-  estado: 'Pendiente' | 'En mora' | 'Por vencer' | 'Pagado';
-  subtituloModal: string;
-  conceptos: ConceptoCorte[];
-  totalExigible: string;
-  estadoModal: string;
-  infoBanner: string;
-  allowRegisterPago?: boolean;
+  moneda: Moneda;
+  estado: string;
+  detalles: DetalleVentaResponse[];
 }
 
-interface DetalleCorteModalProps {
-  isOpen: boolean;
-  corte: CorteItemData | null;
-  onClose: () => void;
-  onRegistrarPago?: (corte: CorteItemData) => void;
+function horaDetalle(valor?: string | null): string {
+  const hora = valor?.split('T')[1];
+  return hora ? hora.slice(0, 5) + ' h' : '—';
 }
 
-export const DetalleCorteModal: React.FC<DetalleCorteModalProps> = ({
-  isOpen,
-  corte,
-  onClose,
-  onRegistrarPago,
-}) => {
-  if (!isOpen || !corte) return null;
+function fechaConHora(valor?: string | null): string {
+  return valor?.includes('T') ? fecha(valor) + ' · ' + horaDetalle(valor) : fecha(valor);
+}
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full border border-slate-100 my-8 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header Modal */}
-        <div className="p-6 sm:p-7 border-b border-slate-100 flex items-start justify-between">
-          <div>
-            <h3 className="text-xl font-bold text-slate-900 tracking-tight">
-              Detalle del corte · {corte.cliente}
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              {corte.subtituloModal}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-50 transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+function nombreMedio(valor?: string): string {
+  if (!valor) return '—';
+  const nombre = valor.toLowerCase().replaceAll('_', ' ');
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
+}
+
+export function DetalleCorteModal({ corte, onClose, titulo = 'Detalle del corte' }: { corte: CorteItemData; onClose: () => void; titulo?: string }) {
+  const [historico, setHistorico] = useState<{ idVenta: number; plan: CronogramaResponse | null; unico: PagoUnicoResponse | null; error: boolean } | null>(null);
+  const [intento, setIntento] = useState(0);
+  const idVenta = corte.idVenta;
+  const modalidad = corte.modalidadPago;
+  useEffect(() => {
+    if (idVenta == null || (modalidad !== 'UNICO' && modalidad !== 'MENSUAL')) return;
+    const controller = new AbortController();
+    const consulta = modalidad === 'UNICO'
+      ? consultarPagoUnico(idVenta, controller.signal).then(unico => ({ plan: null, unico }))
+      : consultarCronograma(idVenta, controller.signal).then(plan => ({ plan, unico: null }));
+    consulta.then(datos => { if (!controller.signal.aborted) setHistorico({ idVenta, ...datos, error: false }); })
+      .catch(() => { if (!controller.signal.aborted) setHistorico({ idVenta, plan: null, unico: null, error: true }); });
+    return () => controller.abort();
+  }, [idVenta, modalidad, intento]);
+  const actual = historico?.idVenta === idVenta ? historico : null;
+  const pagado = corte.estado === 'Pagado';
+  const etiquetaTotal = pagado ? 'Total pagado' : 'Total a pagar';
+  const importeProductos = corte.detalles.reduce((total, detalle) => total + detalle.subtotal, 0);
+  const datos = [
+    ['Fecha de compra', fecha(corte.fechaCompra)],
+    ['Fecha pactada', fecha(corte.fechaPago)],
+    ...(corte.fechaCorte ? [['Fecha de corte', fechaConHora(corte.fechaCorte)]] : []),
+    ...(!pagado && corte.fechaEvaluacion ? [['Fecha de evaluación', fecha(corte.fechaEvaluacion)]] : []),
+    ...(pagado ? [
+      ['Fecha de pago', fecha(corte.fechaPagoEfectivo)],
+      ['Hora de pago', horaDetalle(corte.fechaPagoEfectivo)],
+      ['Medio de pago', nombreMedio(corte.medioPago)],
+    ] : []),
+    ['Días de atraso', corte.diasAtraso == null ? '—' : corte.diasAtraso + (corte.diasAtraso === 1 ? ' día' : ' días')],
+  ];
+  return <ModalShell titulo={titulo} ancho="amplio" descripcion={corte.cliente + ' · ' + corte.obligacion} onClose={onClose}>
+    <div className={cuerpoModal}>
+      <div className={'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 sm:p-5 ' + (pagado ? 'border-jades-line bg-jades-soft' : 'border-jades-line bg-jades-subtle')}>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-jades-muted">{etiquetaTotal}</p>
+          <p className={'mt-1 break-words text-3xl font-bold tabular-nums ' + (pagado ? 'text-jades-primary' : 'text-jades-ink')}>{dinero(corte.totalPagar, corte.moneda)}</p>
         </div>
-
-        {/* Contenido */}
-        <div className="p-6 sm:p-7 space-y-6">
-          {/* Tabla de Conceptos */}
-          <div className="border border-slate-200/80 rounded-2xl overflow-hidden">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="py-3 px-5">FECHA</th>
-                  <th className="py-3 px-4">COMPRA / CONCEPTO</th>
-                  <th className="py-3 px-4">DÍAS</th>
-                  <th className="py-3 px-4">CAPITAL / BASE</th>
-                  <th className="py-3 px-5 text-right">INTERÉS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {corte.conceptos.map((item, idx) => (
-                  <tr
-                    key={idx}
-                    className={
-                      item.isMoraRow
-                        ? 'bg-rose-50/50 hover:bg-rose-50/80 font-medium'
-                        : 'hover:bg-slate-50/50'
-                    }
-                  >
-                    <td className="py-3.5 px-5 font-bold text-slate-900">
-                      {item.fecha}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-700">
-                      {item.concepto}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600">
-                      {item.dias}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-700">
-                      {item.capitalBase}
-                    </td>
-                    <td className="py-3.5 px-5 text-right font-medium text-slate-900">
-                      {item.interes}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Cuadro Resumen 2 Columnas: Total exigible y Estado */}
-          <div className="border border-slate-200 rounded-2xl overflow-hidden grid grid-cols-2 divide-x divide-slate-100 text-xs p-4">
-            <div className="pr-2">
-              <p className="text-[11px] text-slate-400 font-medium">Total exigible</p>
-              <p className="text-lg font-bold text-slate-900 mt-0.5">
-                {corte.totalExigible}
-              </p>
-            </div>
-            <div className="pl-4">
-              <p className="text-[11px] text-slate-400 font-medium">Estado</p>
-              <p className="text-base font-bold text-slate-900 mt-0.5">
-                {corte.estadoModal}
-              </p>
-            </div>
-          </div>
-
-          {/* Banner Informativo Verde */}
-          <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-xl p-3.5 text-left flex items-start space-x-2.5">
-            <Info className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
-            <p className="text-xs text-slate-700 leading-relaxed font-normal">
-              {corte.infoBanner}
-            </p>
-          </div>
-
-          {/* Botones de Acción */}
-          <div className="pt-2 flex items-center justify-end space-x-3">
-            <button
-              onClick={onClose}
-              className="px-5 py-2.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition cursor-pointer"
-            >
-              Cerrar detalle
-            </button>
-
-            {corte.allowRegisterPago ? (
-              <button
-                onClick={() => {
-                  onClose();
-                  if (onRegistrarPago) onRegistrarPago(corte);
-                }}
-                className="px-5 py-2.5 bg-[#139a6c] hover:bg-[#0f825b] active:bg-[#0c6b4a] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
-              >
-                Registrar pago
-              </button>
-            ) : (
-              <button
-                disabled
-                className="px-5 py-2.5 border border-slate-200 text-slate-300 text-xs font-semibold rounded-xl cursor-not-allowed"
-              >
-                Registrar pago
-              </button>
-            )}
-          </div>
-        </div>
+        <EstadoBadge estado={corte.estado}/>
       </div>
+      <section className="space-y-3">
+        <h4 className="text-sm font-bold text-jades-ink">{pagado ? 'Información del pago' : 'Información de la obligación'}</h4>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl border border-jades-line p-4 text-sm sm:grid-cols-3">
+          {datos.map(([etiqueta, valor]) => <div key={etiqueta} className="min-w-0">
+            <dt className="text-xs text-jades-muted">{etiqueta}</dt>
+            <dd className="mt-1 break-words font-semibold text-jades-ink">{valor}</dd>
+          </div>)}
+        </dl>
+      </section>
+      <section className="space-y-3">
+        <h4 className="text-sm font-bold text-jades-ink">{pagado ? 'Desglose del pago' : 'Desglose del importe'}</h4>
+        <dl className="divide-y divide-jades-line rounded-xl border border-jades-line px-4 text-sm">
+          {[
+            ['Capital', corte.capital],
+            ['Interés por financiamiento', corte.interesCompensatorio],
+            ['Interés por mora', corte.mora],
+          ].map(([etiqueta, valor]) => <div key={etiqueta} className="flex items-center justify-between gap-3 py-3">
+            <dt className="text-jades-muted">{etiqueta}</dt>
+            <dd className="shrink-0 font-semibold tabular-nums text-jades-ink">{dinero(Number(valor), corte.moneda)}</dd>
+          </div>)}
+          <div className="flex items-center justify-between gap-3 py-3">
+            <dt className="font-bold text-jades-ink">{etiquetaTotal}</dt>
+            <dd className="shrink-0 text-base font-bold tabular-nums text-jades-primary">{dinero(corte.totalPagar, corte.moneda)}</dd>
+          </div>
+        </dl>
+      </section>
+      {idVenta != null && (modalidad === 'UNICO' || modalidad === 'MENSUAL') && (actual?.error ? <p role="alert" className="text-xs text-jades-muted">No se pudieron consultar las condiciones originales. <button type="button" className="font-semibold text-jades-primary underline" onClick={() => { setHistorico(null); setIntento(n => n + 1); }}>Reintentar</button></p> : actual ? <TasasHistoricas plan={actual.plan} unico={actual.unico}/> : <p role="status" className="text-xs text-jades-muted">Consultando condiciones originales…</p>)}
+      <section className="space-y-3">
+        <div>
+          <h4 className="text-sm font-bold text-jades-ink">Productos y servicios de la compra</h4>
+          <p className="mt-1 text-xs text-jades-muted">Importes de la venta original, no del pago individual.</p>
+        </div>
+        <div className="rounded-xl border border-jades-line px-4 text-sm">
+          {corte.detalles.length ? <>
+            <ul className="divide-y divide-jades-line">
+              {corte.detalles.map(detalle => <li className="flex items-center justify-between gap-3 py-3" key={detalle.idProducto}>
+                <span className="min-w-0 break-words text-jades-ink">{detalle.cantidad} × {detalle.nombreProducto}</span>
+                <span className="shrink-0 tabular-nums text-jades-ink">{dinero(detalle.subtotal, corte.moneda)}</span>
+              </li>)}
+            </ul>
+            <div className="flex items-center justify-between gap-3 border-t border-jades-line py-3">
+              <span className="font-semibold text-jades-ink">Monto de la compra</span>
+              <strong className="shrink-0 tabular-nums text-jades-ink">{dinero(importeProductos, corte.moneda)}</strong>
+            </div>
+          </> : <p className="py-4 text-xs text-jades-muted">Sin detalle de productos disponible.</p>}
+        </div>
+      </section>
     </div>
-  );
-};
+  </ModalShell>;
+}

@@ -1,298 +1,168 @@
-import React from 'react';
-import {
-  CreditCard,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Plus,
-  ChevronRight,
-  TrendingUp,
-} from 'lucide-react';
+import { SelectorFiltro } from '../../components/shared/SelectorFiltro';
+import { useState } from 'react';
+import './store-dashboard.css';
+import { AyudaCampo } from '../../components/shared/AyudaCampo';
+import type { Moneda } from '../../types/finanzas';
+import { AlertTriangle, Check, ChevronRight, Clock, CreditCard, Plus, ShoppingCart, Wallet, CalendarClock } from 'lucide-react';
+import { dinero, fecha, hoyLima } from '../../features/client-portal/model';
+import { obligacionesPendientes, proximosSieteDias, useCuentasTienda } from '../../features/cobranzas/cuentas';
 
-interface StoreDashboardPageProps {
+interface Props {
+  idTienda: number;
+  nombreUsuario?: string;
+  revision: number;
+  soloConsulta: boolean;
   onGoToClients: () => void;
+  onGoToPayments: () => void;
   onGoToSales: () => void;
 }
 
-export const StoreDashboardPage: React.FC<StoreDashboardPageProps> = ({
-  onGoToClients,
-  onGoToSales,
-}) => {
-  return (
-    <div className="space-y-6">
-      {/* Título de bienvenida y botón Registrar venta */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-            Buenos días, Luis
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Este es el estado de tus ventas a crédito hoy.
-          </p>
-        </div>
+export function StoreDashboardPage({ idTienda, nombreUsuario, revision, soloConsulta, onGoToClients, onGoToPayments, onGoToSales }: Props) {
+  const { cuentas, cargando, error, recargar } = useCuentasTienda(idTienda, revision);
+  const hoy = hoyLima();
+  const [monedaGrafico, setMonedaGrafico] = useState<Moneda>('PEN');
+  const obligaciones = obligacionesPendientes(cuentas);
+  const proximos = obligaciones.filter(o => o.fechaVencimiento === hoy || proximosSieteDias(o.fechaVencimiento, hoy));
+  const pagos = cuentas.flatMap(cuenta => cuenta.pagos.map(pago => ({ ...pago, cliente: cuenta.nombreCliente })));
+  const indicadores = [
+    { titulo: 'Total por cobrar', icono: Wallet, tono: 'verde', descripcion: 'Obligaciones pendientes', filas: obligaciones.map(o => ({ monto: o.importePendiente, moneda: o.moneda })) },
+    { titulo: 'Cobrado este mes', icono: CreditCard, tono: 'verde', descripcion: 'Pagos registrados este mes', filas: pagos.filter(pago => pago.fechaPago.slice(0, 7) === hoy.slice(0, 7)).map(pago => ({ monto: pago.totalExigible, moneda: pago.moneda })) },
+    { titulo: 'Pagos por vencer', icono: Clock, tono: 'ambar', descripcion: 'Próximos 7 días', filas: proximos.map(o => ({ monto: o.importePendiente, moneda: o.moneda })) },
+    { titulo: 'Deuda en mora', icono: AlertTriangle, tono: 'rojo', descripcion: 'Obligaciones vencidas', filas: obligaciones.filter(o => o.estado === 'En mora').map(o => ({ monto: o.importePendiente, moneda: o.moneda })) },
+  ];
+  const actividad = [
+    ...pagos.map(pago => ({ id: `pago-${pago.idPago}`, etiqueta: 'Pago recibido', dia: pago.fechaPago, cliente: pago.cliente, monto: dinero(pago.totalExigible, pago.moneda) })),
+    ...cuentas.flatMap(cuenta => cuenta.compras.map(compra => ({
+      id: `venta-${compra.idVenta}`, etiqueta: 'Venta registrada', dia: compra.fechaCompra,
+      cliente: cuenta.nombreCliente, monto: dinero(compra.total, compra.moneda),
+    }))),
+  ].sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 3);
 
-        <button
-          onClick={onGoToSales}
-          className="inline-flex items-center justify-center space-x-2 bg-[#139a6c] hover:bg-[#0f825b] active:bg-[#0c6b4a] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Registrar venta</span>
-        </button>
+  const meses = Array.from({ length: 6 }, (_, indice) => {
+    const fechaMes = new Date(hoy.slice(0, 7) + '-01T00:00:00Z');
+    fechaMes.setUTCMonth(fechaMes.getUTCMonth() - 5 + indice);
+    const periodo = fechaMes.toISOString().slice(0, 7);
+    const etiqueta = new Intl.DateTimeFormat('es-PE', { month: 'short', timeZone: 'UTC' }).format(fechaMes);
+    const esperado = cuentas.reduce((suma, cuenta) => {
+      const anuladas = new Set(cuenta.compras.filter(compra => compra.estado === 'ANULADA').map(compra => compra.idVenta));
+      return suma + cuenta.obligaciones.filter(cuota => cuota.moneda === monedaGrafico
+        && cuota.fechaVencimiento.startsWith(periodo) && !anuladas.has(cuota.idVenta))
+        .reduce((total, cuota) => total + cuota.importeCuota, 0);
+    }, 0);
+    const recibido = pagos.filter(pago => pago.moneda === monedaGrafico && pago.fechaPago.startsWith(periodo))
+      .reduce((suma, pago) => suma + pago.totalExigible, 0);
+    return { periodo, etiqueta, esperado, recibido };
+  });
+  const maximo = Math.max(1, ...meses.flatMap(mes => [mes.esperado, mes.recibido]));
+  const potencia = 10 ** Math.floor(Math.log10(maximo / 4));
+  const paso = Math.ceil(maximo / (4 * potencia)) * potencia;
+  const escala = paso * 4;
+  const niveles = Array.from({ length: 5 }, (_, indice) => escala - paso * indice);
+  const nombre = nombreUsuario?.trim().split(/\s+/)[0];
+  const hora = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'America/Lima' }).format(new Date()));
+  const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const iniciales = (nombreCliente: string) => nombreCliente.trim().split(/\s+/).slice(0, 2).map(palabra => palabra[0]?.toUpperCase()).join('');
+  const manana = new Date(hoy + 'T00:00:00Z');
+  manana.setUTCDate(manana.getUTCDate() + 1);
+  const fechaManana = manana.toISOString().slice(0, 10);
+  const eje = (valor: number) => (monedaGrafico === 'PEN' ? 'S/ ' : 'US$ ') + new Intl.NumberFormat('es-PE', { notation: 'compact', maximumFractionDigits: 1 }).format(valor);
+
+  return <div className="store-dashboard">
+    <header className="store-dashboard-welcome">
+      <div>
+        <h2>{nombre ? `${saludo}, ${nombre}` : saludo}</h2>
+        <p>Este es el estado de tus ventas a crédito hoy.</p>
       </div>
-
-      {/* Grid de 4 Métricas de Bodega */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total por cobrar */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-start space-x-4">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#139a6c] flex items-center justify-center shrink-0">
-            <CreditCard className="w-5 h-5" />
+      {!soloConsulta && <button type="button" onClick={onGoToSales} className="store-dashboard-create">
+        <Plus aria-hidden="true" size={17} /> Registrar venta
+      </button>}
+    </header>
+    {cargando && <p role="status" className="store-dashboard-panel store-dashboard-message">Cargando indicadores…</p>}
+    {error && <p role="alert" className="store-dashboard-panel store-dashboard-message text-jades-danger">{error} <button className="font-semibold underline" onClick={recargar}>Reintentar</button></p>}
+    {!cargando && !error && <>
+      <section className="store-dashboard-metrics" aria-label="Indicadores del negocio">
+        {indicadores.map(({ titulo, icono: Icono, tono, descripcion, filas }) => <div key={titulo} className="store-dashboard-panel store-dashboard-metric">
+          <span className={`store-dashboard-icon ${tono}`}><Icono aria-hidden="true" size={20} strokeWidth={1.8} /></span>
+          <div className="store-dashboard-metric-copy">
+            <p>{titulo}</p>
+            <div className="store-dashboard-amounts">
+              {(['PEN', 'USD'] as const).map(moneda => <span key={moneda}>
+                {dinero(filas.filter(fila => fila.moneda === moneda).reduce((total, fila) => total + fila.monto, 0), moneda)}
+              </span>)}
+            </div>
+            <p>{descripcion}</p>
           </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Total por cobrar</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">S/ 2,873.34</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Obligaciones pendientes</p>
+        </div>)}
+      </section>
+      <div className="store-dashboard-overview">
+        <section className="store-dashboard-panel store-dashboard-chart">
+          <header className="store-dashboard-panel-header">
+            <div><h3>Cobros de los últimos 6 meses</h3><p>Pagos recibidos vs. pagos esperados</p></div>
+            <div className="w-40 shrink-0"><SelectorFiltro<Moneda> nombre="Moneda de cobros" valor={monedaGrafico} opciones={[["PEN", "Soles (PEN)"], ["USD", "Dólares (USD)"]]} onCambiar={setMonedaGrafico}/></div>
+          </header>
+          <div className="store-dashboard-plot">
+            <div className="store-dashboard-axis" aria-hidden="true">
+              {niveles.map(valor => <span key={valor}>{eje(valor)}</span>)}
+            </div>
+            <div className="store-dashboard-chart-area">
+              <div className="store-dashboard-gridlines" aria-hidden="true">{niveles.map(valor => <span key={valor} />)}</div>
+              <ol className="store-dashboard-bars">
+                {meses.map(mes => <li key={mes.periodo}>
+                  <div className="store-dashboard-bar-pair" role="img" aria-label={`${mes.etiqueta}, esperado ${dinero(mes.esperado, monedaGrafico)}, recibido ${dinero(mes.recibido, monedaGrafico)}`}>
+                    <span aria-hidden="true" title={`Esperado ${dinero(mes.esperado, monedaGrafico)}`} className="esperado" style={{ height: `${mes.esperado / escala * 100}%` }} />
+                    <span aria-hidden="true" title={`Recibido ${dinero(mes.recibido, monedaGrafico)}`} className="recibido" style={{ height: `${mes.recibido / escala * 100}%` }} />
+                  </div>
+                  <span className="store-dashboard-month">{mes.etiqueta}</span>
+                </li>)}
+              </ol>
+            </div>
           </div>
-        </div>
-
-        {/* Total cobrado */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-start space-x-4">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
+          <div className="store-dashboard-legend">
+            <span><i className="esperado" aria-hidden="true" /> Esperado</span>
+            <span><i className="recibido" aria-hidden="true" /> Recibido</span>
+            <AyudaCampo etiqueta="el resumen de cobros" texto="Esperado agrupa las cuotas por vencimiento. Recibido agrupa los pagos registrados por fecha efectiva." />
           </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Total cobrado</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">S/ 153.12</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Junio 2025 · 1 pago registrado</p>
-          </div>
-        </div>
-
-        {/* Pagos por vencer */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-start space-x-4">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Pagos por vencer</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">S/ 1,793.75</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Vence el 16 de junio</p>
-          </div>
-        </div>
-
-        {/* Deuda en mora */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-start space-x-4">
-          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Deuda en mora</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">S/ 284.49</h3>
-            <p className="text-[11px] text-rose-600 font-medium mt-0.5">Rosa · incluye S/ 0.91</p>
-          </div>
-        </div>
+        </section>
+        <section className="store-dashboard-panel store-dashboard-upcoming">
+          <header className="store-dashboard-panel-header">
+            <div><h3>Próximos cobros</h3><p>Pagos de los siguientes 7 días</p></div>
+            <button type="button" onClick={onGoToPayments} className="store-dashboard-link">Ver todos <ChevronRight size={13} aria-hidden="true" /></button>
+          </header>
+          {proximos.length > 0 ? <ul className="store-dashboard-upcoming-list">
+            {proximos.slice(0, 4).map(o => <li key={o.idCuota}>
+              <span className="store-dashboard-avatar" aria-hidden="true">{iniciales(o.cliente)}</span>
+              <div className="store-dashboard-person"><strong title={o.cliente}>{o.cliente}</strong><span title={o.obligacion}>{o.obligacion}</span></div>
+              <div className="store-dashboard-due">
+                <strong>{dinero(o.importePendiente, o.moneda)}</strong>
+                <span className={`store-dashboard-due-badge ${o.fechaVencimiento === hoy ? 'hoy' : o.fechaVencimiento === fechaManana ? 'manana' : 'fecha'}`}><i aria-hidden="true" />{o.fechaVencimiento === hoy ? 'Hoy' : o.fechaVencimiento === fechaManana ? 'Mañana' : fecha(o.fechaVencimiento)}</span>
+              </div>
+            </li>)}
+          </ul> : <div className="store-dashboard-empty">
+            <span className="store-dashboard-icon verde"><CalendarClock size={22} aria-hidden="true" /></span>
+            <strong>No hay vencimientos próximos</strong>
+            <p>No tienes cobros programados para los siguientes 7 días.</p>
+          </div>}
+        </section>
       </div>
-
-      {/* Gráfico y Próximos cobros */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Gráfico: Cobros de los últimos 6 meses (2 columnas de ancho) */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Cobros de los últimos 6 meses</h3>
-              <p className="text-xs text-slate-400">Pagos recibidos vs. pagos esperados</p>
-            </div>
-            <span className="text-xs font-medium text-slate-500 border border-slate-200 px-2.5 py-1 rounded-lg">
-              Últimos 6 meses
-            </span>
-          </div>
-
-          {/* Gráfico de barras visual */}
-          <div className="py-6 flex items-end justify-between h-48 px-4 border-b border-slate-100">
-            {[
-              { mes: 'Ene', esp: 40, rec: 35 },
-              { mes: 'Feb', esp: 60, rec: 55 },
-              { mes: 'Mar', esp: 50, rec: 48 },
-              { mes: 'Abr', esp: 70, rec: 65 },
-              { mes: 'May', esp: 80, rec: 75 },
-              { mes: 'Jun', esp: 95, rec: 85 },
-            ].map((bar, i) => (
-              <div key={i} className="flex flex-col items-center space-y-2">
-                <div className="flex items-end space-x-1.5 h-36">
-                  {/* Esperado (claro) */}
-                  <div
-                    style={{ height: `${bar.esp}%` }}
-                    className="w-3 bg-emerald-200/70 rounded-t-sm"
-                    title={`Esperado: ${bar.esp}%`}
-                  ></div>
-                  {/* Recibido (oscuro) */}
-                  <div
-                    style={{ height: `${bar.rec}%` }}
-                    className="w-3 bg-[#0e3b2e] rounded-t-sm"
-                    title={`Recibido: ${bar.rec}%`}
-                  ></div>
-                </div>
-                <span className="text-[11px] text-slate-400 font-medium">{bar.mes}</span>
+      <section className="store-dashboard-panel store-dashboard-activity">
+        <header className="store-dashboard-panel-header">
+          <div><h3>Actividad reciente</h3><p>Últimos movimientos de créditos y pagos</p></div>
+          <button type="button" onClick={onGoToClients} className="store-dashboard-link">Ver clientes <ChevronRight size={13} aria-hidden="true" /></button>
+        </header>
+        {actividad.length ? <ul className="store-dashboard-activity-list">
+          {actividad.map(item => {
+            const Icono = item.id.startsWith('pago-') ? Check : ShoppingCart;
+            return <li key={item.id}>
+              <span className="store-dashboard-icon verde"><Icono size={18} aria-hidden="true" /></span>
+              <div className="store-dashboard-activity-copy">
+                <strong>{item.etiqueta}</strong>
+                <p>{item.cliente}</p>
+                <div><span>{fecha(item.dia)}</span><strong>{item.monto}</strong></div>
               </div>
-            ))}
-          </div>
-
-          {/* Leyenda */}
-          <div className="pt-3 flex items-center justify-center space-x-6 text-xs text-slate-500">
-            <div className="flex items-center space-x-2">
-              <span className="w-3 h-3 bg-emerald-200/70 rounded-xs"></span>
-              <span>Esperado</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <span className="w-3 h-3 bg-[#0e3b2e] rounded-xs"></span>
-              <span>Recibido</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Próximos cobros (1 columna de ancho) */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Próximos cobros</h3>
-                <p className="text-[11px] text-slate-400">Pagos de los siguientes 7 días</p>
-              </div>
-              <button
-                onClick={onGoToClients}
-                className="text-xs font-semibold text-[#139a6c] hover:underline flex items-center cursor-pointer"
-              >
-                Ver todos <ChevronRight className="w-3 h-3 ml-0.5" />
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-100 mt-2">
-              {/* Cliente 1 */}
-              <div className="py-3 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs">
-                    MQ
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">María Quispe</p>
-                    <p className="text-[10px] text-slate-400">Obligación del ciclo</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">S/ 211.82</p>
-                  <p className="text-[10px] font-semibold text-rose-500">• Hoy</p>
-                </div>
-              </div>
-
-              {/* Cliente 2 */}
-              <div className="py-3 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs">
-                    CM
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Carlos Mendoza</p>
-                    <p className="text-[10px] text-slate-400">Obligación del ciclo</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">S/ 1,793.75</p>
-                  <p className="text-[10px] font-semibold text-amber-500">• Mañana</p>
-                </div>
-              </div>
-
-              {/* Cliente 3 */}
-              <div className="py-3 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs">
-                    AP
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Ana Paredes</p>
-                    <p className="text-[10px] text-slate-400">Obligación del ciclo</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">S/ 190.00</p>
-                  <p className="text-[10px] text-slate-400">• 18 Jun</p>
-                </div>
-              </div>
-
-              {/* Cliente 4 */}
-              <div className="py-3 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-xs">
-                    JR
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">José Rojas</p>
-                    <p className="text-[10px] text-slate-400">Obligación del ciclo</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">S/ 420.00</p>
-                  <p className="text-[10px] text-slate-400">• 20 Jun</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Actividad reciente */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Actividad reciente</h3>
-            <p className="text-[11px] text-slate-400">Últimos movimientos de créditos y pagos</p>
-          </div>
-          <button className="text-xs font-semibold text-[#139a6c] hover:underline flex items-center cursor-pointer">
-            Ver actividad <ChevronRight className="w-3 h-3 ml-0.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 flex items-start space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900">Pago recibido</p>
-              <p className="text-[11px] text-slate-500">Jorge Flores canceló su obligación</p>
-              <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/50">
-                <span className="text-[10px] text-slate-400">10 jun 2025</span>
-                <span className="text-xs font-bold text-slate-900">S/ 153.12</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 flex items-start space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900">Nueva venta a crédito</p>
-              <p className="text-[11px] text-slate-500">Venta registrada para María Quispe</p>
-              <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/50">
-                <span className="text-[10px] text-slate-400">Hoy, 10:42</span>
-                <span className="text-xs font-bold text-slate-900">S/ 345.00</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 flex items-start space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900">Pago vencido</p>
-              <p className="text-[11px] text-slate-500">La obligación de Rosa está en mora</p>
-              <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/50">
-                <span className="text-[10px] text-slate-400">07 jun 2025</span>
-                <span className="text-xs font-bold text-rose-600">S/ 283.58</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+            </li>;
+          })}
+        </ul> : <p className="store-dashboard-message">No hay movimientos registrados.</p>}
+      </section>
+    </>}
+  </div>;
+}
